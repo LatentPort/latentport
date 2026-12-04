@@ -101,6 +101,11 @@ class Qwen4ContextOptions(ContextOptions):
                 and self.logical_limit == self.native_positions
                 and self.physical_limit in (NATIVE_POSITIONS, QWEN4_NATIVE_POSITIONS))
 
+    def record(self):
+        if self.position_policy == "default":
+            return ContextOptions.record(self)
+        return CheckpointRotaryContext.record(self)
+
 
 @dataclass(frozen=True, slots=True)
 class CheckpointRotaryContext(ContextOptions):

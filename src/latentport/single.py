@@ -84,8 +84,8 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             raise ValueError("max_logical_positions must be a positive integer")
         if max_logical_positions > native_limit and position_policy is None and policy == "default":
             policy = "yarn4" if backend == "gguf" or max_logical_positions == 4 * native_limit else "yarn"
-    if repo == QWEN4 and (backend != "bf16" or policy != "default"):
-        raise CompatibilityError("Qwen4 supports BF16 with its native position policy")
+    if repo == QWEN4 and backend != "bf16":
+        raise CompatibilityError("Qwen4 supports BF16 text execution")
     if separate_decoder and backend == "gguf" and policy != "default":
         raise CompatibilityError("This GGUF model requires native text positions")
     if backend == "gguf" and policy not in ("default", "yarn4"):
