@@ -277,12 +277,26 @@ Load `Qwen/Qwen3.6-35B-A3B` with the BF16, NF4, or GGUF backend and call `state.
 
 ## Qwen4-35B-A3B
 
-Install `latentport[qwen4]` in a CUDA PyTorch environment, then use `lp.load_model("Qwen/Qwen4-35B-A3B", backend="bf16")` and `state.compact()`. Normal activation starts at 65,536 physical positions. Compaction keeps whole four-token sparse-attention blocks and the unfinished tail while preserving logical positions. The [model card](https://huggingface.co/latentport/LPCompact-Qwen4-35B-A3B) reports the 64K and 128K evaluations.
+Install `latentport[qwen4]` in a CUDA PyTorch environment for BF16 and NF4. Use
+`lp.load_model("Qwen/Qwen4-35B-A3B", backend="bf16")` or pass `backend="nf4"`.
+NF4 quantizes the projection weights while preserving BF16 attention KV and
+the same recurrent-state layout as the BF16 backend.
+
+For GGUF, install `latentport[gguf]` and pass `backend="gguf"` with the first
+shard of the [official Q4_K_M checkpoint](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30)
+as `model_path`. The runtime can install the pinned llama.cpp b12973 CPU library
+on Linux or Windows x64. Pass a b12973 CUDA library with `NativeOptions.library`
+for GPU execution. GGUF snapshots preserve that build's QSA index and recurrent state.
+
+Call `state.compact()` on all three backends. Normal activation starts at 65,536
+physical positions. Compaction keeps whole four-token sparse-attention blocks
+and the unfinished tail while preserving logical positions. The
+[model card](https://huggingface.co/latentport/LPCompact-Qwen4-35B-A3B) reports the evaluations.
 
 The runtime defaults to 1,048,576 logical positions and allows up to 1,048,576
 retained KV positions. Use `session.append()` and `session.compact()` to keep
 KV occupancy within your memory budget as the same session grows. To ingest
-longer histories, set `max_logical_positions` before ingestion. Include room
+longer histories on BF16 or NF4, set `max_logical_positions` before ingestion. Include room
 for input, chat formatting and generated tokens. Start a new session with
 the selected position policy so the attention cache and sparse index use
 the same rotary coordinates from the first token.

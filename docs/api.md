@@ -143,10 +143,13 @@ selects static YaRN factor 4 from the first token, with a logical limit of
 limit. `max_kv_positions` independently bounds physical attention occupancy
 (at most 262,144); it does not change the rotary position range.
 
-Qwen4-35B-A3B BF16 defaults to 1,048,576 logical positions and the same KV
+Qwen4-35B-A3B BF16 and NF4 default to 1,048,576 logical positions and the same KV
 capacity. Use `max_logical_positions` above 1,048,576 to select static YaRN
 from the first token. The maximum KV capacity stays at 1,048,576 positions.
 Set a smaller `max_kv_positions` to bound KV occupancy for your GPU.
+
+Qwen4-35B-A3B GGUF uses native positions. The llama.cpp context allocation
+defaults to 66,560 KV positions and can be set with `max_kv_positions`.
 
 `state.compact(ratio=8)` is the shared learned compaction operation. Its result
 retains original absolute positions and the same logical clock. Inspect the

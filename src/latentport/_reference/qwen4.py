@@ -1,4 +1,4 @@
-"""Native Qwen4 text execution with host-backed BF16 expert and n-gram weights."""
+"""Qwen4 text execution with BF16 or NF4 weights and a complete indexed cache."""
 from contextlib import contextmanager, nullcontext
 import json
 from unittest.mock import patch
@@ -15,16 +15,21 @@ from ..errors import CapabilityError, StateError
 from ..state import State
 from .bf16 import BF16Backend
 from . import cache_abi
-from .flash_weights import ShardedEmbedding, Store, StreamExperts
+from .flash_weights import NF4Projections, ShardedEmbedding, Store, StreamExperts
 from .live import LiveCache, LiveDecode
 from .native import KERNEL_LOCK
 from .rotary import configure_global_yarn
 
 Qwen4MoeTextRotaryEmbedding = qwen.Qwen4MoeTextRotaryEmbedding
 
-def load_weights(snapshot, *, options=None):
+def load_weights(snapshot, *, options=None, nf4=False):
     free_gib = torch.cuda.mem_get_info()[0] / 2**30
     resident_layers = max(0, min(40, int((free_gib - 24) / 1.5)))
+    quantization = None
+    if nf4:
+        from .nf4 import quantized_linear
+        quantization = NF4Projections()
+        resident_layers = 0
     config = AutoConfig.from_pretrained(snapshot, local_files_only=True).text_config
     config._attn_implementation = "sdpa"
     config._experts_implementation = "grouped_mm"
@@ -52,13 +57,16 @@ def load_weights(snapshot, *, options=None):
             if field == "gate_up_proj":
                 model.set_submodule(
                     parent, StreamExperts(mod, store[key], store[source(parent) + ".down_proj"],
-                                          layer=int(path.split(".")[2]))
+                                          quantization=quantization, layer=int(path.split(".")[2]))
                 )
         else:
             data = store[key]
             if data.shape != param.shape:
                 raise ValueError((key, data.shape, param.shape))
-            setattr(mod, field, nn.Parameter(data.cuda(), requires_grad=False))
+            if nf4 and field == "weight" and isinstance(mod, nn.Linear) and parent != "lm_head":
+                model.set_submodule(parent, quantized_linear(mod, data, "cuda:0"))
+            else:
+                setattr(mod, field, nn.Parameter(data.cuda(), requires_grad=False))
     for path, buf in list(model.named_buffers()):
         parent, field = path.rsplit(".", 1)
         key = source(path)
@@ -72,7 +80,7 @@ def load_weights(snapshot, *, options=None):
 @contextmanager
 def resident_experts(layer, config):
     original = layer.mlp.experts
-    if not isinstance(original, StreamExperts):
+    if not isinstance(original, StreamExperts) or original.quantization is not None:
         yield
         return
     with torch.device("meta"):
@@ -149,7 +157,7 @@ class Qwen4Backend(BF16Backend):
         with KERNEL_LOCK:
             if side not in self._models:
                 path = self._path(side)
-                model = load_weights(path, options=self.options)
+                model = load_weights(path, options=self.options, nf4=self.name == "nf4")
                 model.generation_config.eos_token_id = json.loads((path / "generation_config.json").read_text())["eos_token_id"]
                 self._models[side] = model
             return self._models[side]
@@ -206,7 +214,7 @@ class Qwen4Backend(BF16Backend):
 
     def begin_decode(self, identity, components, clock, *, mtp=False):
         if mtp:
-            raise CapabilityError("Qwen4 BF16 text execution requires greedy or sampled decoding without MTP")
+            raise CapabilityError("Qwen4 text execution requires greedy or sampled decoding without MTP")
         state = State(identity, clock, "answer_ready", "install", _components=components)
         return Qwen4Decode(Qwen4LiveCache(self, identity, state, _owned=True))
 

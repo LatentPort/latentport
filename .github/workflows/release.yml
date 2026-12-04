@@ -87,6 +87,6 @@ jobs:
           file: docker/Dockerfile
           target: ${{ matrix.backend }}
           push: true
-          tags: ghcr.io/latentport/latentport:0.4.15-${{ matrix.backend }}-cu128-sm120
+          tags: ghcr.io/latentport/latentport:0.4.16-${{ matrix.backend }}-cu128-sm120
           provenance: true
           sbom: true

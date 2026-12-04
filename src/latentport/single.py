@@ -1,6 +1,6 @@
 """Load a model independently of any translator, using the existing Model API."""
 import hashlib
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from .errors import CompatibilityError
@@ -84,8 +84,6 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             raise ValueError("max_logical_positions must be a positive integer")
         if max_logical_positions > native_limit and position_policy is None and policy == "default":
             policy = "yarn4" if backend == "gguf" or max_logical_positions == 4 * native_limit else "yarn"
-    if repo == QWEN4 and backend != "bf16":
-        raise CompatibilityError("Qwen4 supports BF16 text execution")
     if separate_decoder and backend == "gguf" and policy != "default":
         raise CompatibilityError("This GGUF model requires native text positions")
     if backend == "gguf" and policy not in ("default", "yarn4"):
@@ -113,11 +111,11 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         require_backend(backend, transformer_only=True)
     else:
         require_backend(backend)
-    if repo == QWEN4:
+    if repo == QWEN4 and backend != "gguf":
         try:
             from ._reference.qwen4 import Qwen4Backend
         except ImportError as exc:
-            raise CompatibilityError('Install "latentport[qwen4]" for the Qwen4 BF16 backend') from exc
+            raise CompatibilityError('Install "latentport[qwen4]" for Qwen4 text execution') from exc
     from .hub import model_snapshot
     geometry = model_geometry(repo)
     spec = {"repo_id": repo, "revision": revision, "metadata_files": {}, "geometry": geometry,
@@ -157,7 +155,7 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             quantization = NF4_CONFIG
             if not separate_decoder:
                 runtime_type = NF4Backend
-            elif repo == FLASH_NEXT:
+            elif repo in (FLASH_NEXT, QWEN4):
                 quantization = {**quantization, "expert_quantization": "nf4-on-demand"}
         if repo == QWEN36:
             from ._reference.qwen36 import Qwen36Backend
@@ -169,26 +167,31 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         weights = execution_weights(backend+"-sha256:"+_weight_fingerprint(model_path), context, quantization=quantization)
     elif backend == "gguf":
         from .gguf import GGUFBackend
-        from ._native.engine import Engine, NativeOptions, library_path
+        from ._native.engine import Engine, NativeOptions, Qwen4NativeOptions, library_path
         if model_path is None:
             raise ValueError("GGUF execution requires model_path")
         default_size = context.physical_limit
         if context.position_policy != "yarn4":
             default_size = min(66560, default_size)
-            if separate_decoder and max_kv_positions is None:
+            if separate_decoder and repo != QWEN4 and max_kv_positions is None:
                 default_size = min(8192, default_size)
-        options = (replace(native_options, position_policy=context.position_policy, physical_limit=context.physical_limit,
-                           max_logical_positions=max_logical_positions)
-                   if native_options is not None else NativeOptions(
-                       context_size=default_size, mtp_drafts=0,
-                       position_policy=context.position_policy, physical_limit=context.physical_limit,
-                       max_logical_positions=max_logical_positions))
+        option_type = Qwen4NativeOptions if repo == QWEN4 else NativeOptions
+        if repo == QWEN4 and max_kv_positions is not None:
+            default_size = context.physical_limit
+        overrides = dict(position_policy=context.position_policy, physical_limit=context.physical_limit,
+                         max_logical_positions=max_logical_positions)
+        if native_options is None:
+            options = option_type(context_size=default_size, mtp_drafts=0, **overrides)
+        elif repo == QWEN4:
+            options = option_type(**(asdict(native_options) | overrides))
+        else:
+            options = replace(native_options, **overrides)
         if separate_decoder:
-            if repo == FLASH_NEXT:
+            if repo in (FLASH_NEXT, QWEN4):
                 from ._native.flash_sequence import FlashSequenceBackend as SequenceBackend
             else:
                 from ._native.sequence import SequenceBackend
-            runtime = SequenceBackend(model_path, metadata, spec, options, context)
+            runtime = SequenceBackend(model_path, tokenizer_path, spec, options, context)
             weights = runtime.weights()
         else:
             library_path(options.library)

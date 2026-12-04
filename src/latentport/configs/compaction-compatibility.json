@@ -959,7 +959,9 @@
           "bytes": 1775812056
         }
       },
-      "gguf_sha256": {}
+      "gguf_sha256": {
+        "8b2eaf5b9fb060196e0ad2132b87083beb7b66889a4a757ef3d83fdb0b708e9e": "ggml-org/Qwen4-35B-A3B-GGUF@06c1bf24df22f0045948928730f4ac8169a81f30"
+      }
     }
   }
 }

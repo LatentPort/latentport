@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "latentport"
-version = "0.4.15"
+version = "0.4.16"
 description = "Programmable full-state transfer between hybrid language models"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -28,7 +28,7 @@ gguf = [
 bf16 = ["latentport[gguf]", "accelerate>=1.15,<2", "fla-core==0.6.0", "causal-conv1d==1.7.0"]
 reference = ["latentport[gguf]", "accelerate>=1.15,<2", "bitsandbytes>=0.50.2,<0.51"]
 nf4 = ["latentport[bf16]", "bitsandbytes>=0.50.2,<0.51"]
-qwen4 = ["transformers==5.26.0", "torch>=2.11,<3", "accelerate>=1.15,<2", "safetensors>=0.8,<1", "huggingface_hub>=1.33,<2", "numpy>=2.3,<3", "fla-core==0.6.0"]
+qwen4 = ["transformers==5.26.0", "torch>=2.11,<3", "accelerate>=1.15,<2", "safetensors>=0.8,<1", "huggingface_hub>=1.33,<2", "numpy>=2.3,<3", "fla-core==0.6.0", "bitsandbytes>=0.50.2,<0.51"]
 dev = ["pytest>=8", "build>=1", "twine>=6"]
 compact = ["latentport[bf16]"]
 

@@ -9,7 +9,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from .engine import Library, library_path
-from .._models import FLASH_NEXT, GEMMA, QWEN3, model_geometry
+from .._models import FLASH_NEXT, GEMMA, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
 from .._tokens import token_ids
 from ..context import execution_weights
 from ..errors import CapabilityError, CompatibilityError, StateError
@@ -18,7 +18,7 @@ from ..state import State
 
 STATE_ABI = "llama.cpp.b19cbe9.sequence.v1"
 FLASH_STATE_ABI = "llama.cpp.b12503.sequence.v1"
-ARCHITECTURES = {FLASH_NEXT: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
+ARCHITECTURES = {FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
 SHARD = re.compile(r"(.+)-(\d{5})-of-(\d{5})\.gguf")
 
 # The by-value layouts come from include/llama.h at the revision pinned in
@@ -56,13 +56,15 @@ class FlashContextParams(ct.Structure):
     _fields_[_position:_position] = [("moe_cache_size", ct.c_size_t), ("moe_cache_cpu_share", F)]
 
 
-def _stock_library(path):
+def _stock_library(path, qwen4):
     dirs = [os.add_dll_directory(str(path.parent))] if os.name == "nt" else []
     base_name = "ggml-base.dll" if os.name == "nt" else "libggml-base.so"
     base = ct.CDLL(str(path.with_name(base_name)))
     base.ggml_commit.restype = ct.c_char_p
-    if not (base.ggml_commit() or b"").startswith(b"4577932fa"):
-        raise CapabilityError("Flash-Next GGUF requires a llama.cpp b12503 library")
+    commit = b"59b7165" if qwen4 else b"4577932fa"
+    build = "b12973" if qwen4 else "b12503"
+    if not (base.ggml_commit() or b"").startswith(commit):
+        raise CapabilityError("GGUF runtime requires llama.cpp " + build)
     lib = ct.CDLL(str(path))
     name = "ggml.dll" if os.name == "nt" else "libggml.so"
     ggml = ct.CDLL(str(path.with_name(name)))
@@ -78,11 +80,11 @@ class Batch(ct.Structure):
 
 
 @lru_cache(maxsize=4)
-def _native(path, flash=False):
-    binding = _stock_library(path) if flash else Library(path)
+def _native(path, flash=False, qwen4=False):
+    binding = _stock_library(path, qwen4) if flash or qwen4 else Library(path)
     lib = binding.lib
     size = ct.c_size_t
-    context_params = FlashContextParams if flash else ContextParams
+    context_params = FlashContextParams if flash or qwen4 else ContextParams
     signatures = {
         "llama_backend_init": ([], None),
         "llama_supports_gpu_offload": ([], B),
@@ -107,6 +109,8 @@ def _native(path, flash=False):
         "llama_decode": ([P, Batch], I),
         "llama_get_logits_ith": ([P, I], ct.POINTER(F)),
     }
+    if qwen4:
+        signatures["llama_state_seq_get_size_ext"] = ([P, I, U], size)
     for name, (args, result) in signatures.items():
         try:
             function = getattr(lib, name)
@@ -155,11 +159,12 @@ class SequenceBackend:
         self.files = model_files(path)
         self.metadata, self.spec = metadata, spec
         self.options, self.context = options, context
-        self.array_only = spec["repo_id"] == FLASH_NEXT
+        self.indexed_qwen4 = spec["repo_id"] == QWEN4
+        self.array_only = spec["repo_id"] in (FLASH_NEXT, QWEN4)
         if self.array_only:
-            self.state_abi = FLASH_STATE_ABI
+            self.state_abi = QWEN4_GGUF_ABI if self.indexed_qwen4 else FLASH_STATE_ABI
             path = Path(options.library).resolve()
-            self.binding = _native(path, flash=True)
+            self.binding = _native(path, flash=not self.indexed_qwen4, qwen4=self.indexed_qwen4)
         else:
             self.binding = _native(library_path(options.library))
         self.lib = self.binding.lib
@@ -259,11 +264,22 @@ class SequenceBackend:
             import numpy as data
         else:
             import torch as data
-        self.check_capacity(clock, clock)
-        if (values.keys() != {"sequence", "logits"} or values["sequence"].dtype != data.uint8
+        names = {"sequence", "logits", "P", "recurrent_size"} if self.indexed_qwen4 else {"sequence", "logits"}
+        if (values.keys() != names or values["sequence"].dtype != data.uint8
                 or values["sequence"].ndim != 1 or not values["sequence"].shape[0]
                 or values["logits"].dtype != data.float32 or values["logits"].shape != (1, self.vocabulary)):
             raise StateError("Invalid GGUF sequence snapshot")
+        physical = clock
+        if self.indexed_qwen4:
+            from .qwen4_state import SequenceArchive
+            pos, recurrent = values["P"], values["recurrent_size"]
+            if pos.ndim != 1 or pos.dtype != data.int64 or recurrent.shape != (1,) or recurrent.dtype != data.int64:
+                raise StateError("Invalid Qwen4 GGUF state coordinates")
+            archive = SequenceArchive(values["sequence"], int(recurrent[0]))
+            if not data.array_equal(archive.positions, pos) or pos.max() != clock - 1:
+                raise StateError("Qwen4 GGUF state coordinates differ from its sequence data")
+            physical = len(pos)
+        self.check_capacity(clock, physical)
 
     def capture(self, identity, ids):
         self.check_capacity(0, 0, len(ids))
@@ -272,7 +288,6 @@ class SequenceBackend:
             return handle.values()
 
     def advance(self, identity, values, clock, ids):
-        self.check_capacity(clock, clock, len(ids))
         with Sequence(self, identity, values, clock) as handle:
             handle.append(ids)
             return handle.values()
@@ -315,6 +330,7 @@ class Sequence:
     def __init__(self, backend, identity, values=None, clock=0, *, parent=None):
         self.backend, self.identity = backend, identity
         self.clock, self.parent_id = clock, parent
+        self._physical = len(values["P"]) if values is not None and backend.indexed_qwen4 else clock
         self.logits, self.context = None, None
         self.failed = False
         lib = backend.lib
@@ -355,7 +371,7 @@ class Sequence:
 
     @property
     def physical(self):
-        return self.clock
+        return self._physical
 
     @property
     def closed(self):
@@ -371,20 +387,21 @@ class Sequence:
         with backend.lock:
             if self.closed or self.failed:
                 raise StateError("The GGUF sequence is closed or failed")
-            backend.check_capacity(self.clock, self.clock, len(ids))
+            backend.check_capacity(self.clock, self.physical, len(ids))
             try:
                 for start in range(0, len(ids), size):
                     group = ids[start : start + size]
                     tokens = (I * len(group))(*group)
-                    positions = (I * len(group))(*range(self.clock, self.clock + len(group)))
+                    positions = None if backend.indexed_qwen4 else (I * len(group))(*range(self.clock, self.clock + len(group)))
                     last = (ct.c_int8 * len(group))()
                     last[-1] = 1
-                    batch = Batch(len(group), ct.addressof(tokens), None, ct.addressof(positions),
+                    batch = Batch(len(group), ct.addressof(tokens), None, ct.addressof(positions) if positions else None,
                                   None, None, ct.addressof(last))
                     status = lib.llama_decode(self.context, batch)
                     if status:
                         raise StateError(f"Native GGUF decode failed with status {status}")
                     self.clock += len(group)
+                    self._physical += len(group)
                 scores = lib.llama_get_logits_ith(self.context, -1)
                 if not scores:
                     raise StateError("Native GGUF decode returned no next-token logits")
@@ -415,7 +432,18 @@ class Sequence:
                 address, logits = data.data_ptr(), self.logits.clone()
             if not size or lib.llama_state_seq_get_data(self.context, address, size, 0) != size:
                 raise StateError("llama.cpp could not serialize the full sequence")
-            return {"sequence": data, "logits": logits}
+            values = {"sequence": data, "logits": logits}
+            if self.backend.indexed_qwen4:
+                import numpy as np
+                from .qwen4_state import SEQUENCE_HEADER, SequenceArchive
+                # PARTIAL_ONLY serializes the same envelope and the recurrent section.
+                recurrent_size = lib.llama_state_seq_get_size_ext(self.context, 0, 1) - len(SEQUENCE_HEADER)
+                positions = SequenceArchive(data, recurrent_size).positions
+                if positions.size != self.physical or positions.max() != self.clock - 1:
+                    raise StateError("Qwen4 GGUF cache occupancy differs from the continuation clock")
+                values["P"] = positions.astype(np.int64)
+                values["recurrent_size"] = np.array([recurrent_size], dtype=np.int64)
+            return values
 
     def snapshot(self, *, release=False):
         state = State(self.identity, self.clock, "context_ready", "gguf_live_boundary",

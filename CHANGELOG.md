@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.16
+
+- Add Qwen4-35B-A3B NF4 and official Q4_K_M GGUF LPCompact through the standard model and state APIs.
+- Document BF16, NF4 and GGUF qualification for LPCompact model releases.
+
 ## 0.4.15
 
 - Default Qwen4-35B-A3B to its native 1,048,576-position logical context and KV capacity. Snapshots saved with the previous default remain compatible.
