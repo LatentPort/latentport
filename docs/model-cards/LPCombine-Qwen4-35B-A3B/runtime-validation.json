@@ -1,0 +1,99 @@
+{
+  "base_model": "Qwen/Qwen4-35B-A3B",
+  "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "backend": "bf16",
+  "gpu": "NVIDIA L40S",
+  "training_tokens": 49152,
+  "readout_top_k": [
+    {
+      "dataset": "held-out task prompts",
+      "tokens": 119,
+      "hits": {
+        "1": 46,
+        "16": 98,
+        "128": 115,
+        "1024": 119,
+        "4096": 119,
+        "16384": 119
+      }
+    },
+    {
+      "dataset": "held-out mixed tokens",
+      "tokens": 1024,
+      "hits": {
+        "1": 977,
+        "16": 1021,
+        "128": 1024,
+        "1024": 1024,
+        "4096": 1024,
+        "16384": 1024
+      }
+    }
+  ],
+  "cases": [
+    {
+      "case": 1,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 9,
+      "disk_round_trip": true
+    },
+    {
+      "case": 2,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 26,
+      "disk_round_trip": false
+    },
+    {
+      "case": 3,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 18,
+      "disk_round_trip": false
+    },
+    {
+      "case": 4,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 10,
+      "disk_round_trip": false
+    },
+    {
+      "case": 5,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 10,
+      "disk_round_trip": false
+    },
+    {
+      "case": 6,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 8,
+      "disk_round_trip": false
+    },
+    {
+      "case": 7,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 25,
+      "disk_round_trip": false
+    },
+    {
+      "case": 8,
+      "exact_tokens": true,
+      "exact_native_logits": true,
+      "exact_continuation_logits": true,
+      "right_tokens": 13,
+      "disk_round_trip": false
+    }
+  ]
+}

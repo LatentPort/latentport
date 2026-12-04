@@ -4,7 +4,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 
-from ._models import DEFAULT_MODEL, FLASH_NEXT, GEMMA, QWEN3, MODEL_REVISIONS
+from ._models import DEFAULT_MODEL, FLASH_NEXT, GEMMA, QWEN3, QWEN4, MODEL_REVISIONS
 from .errors import CapabilityError, CompatibilityError, StateError
 from .identity import CombinationInfo
 
@@ -15,6 +15,7 @@ PROFILE_REPOS = {
     GEMMA: "latentport/LPCombine-Gemma-4-31B-it",
     QWEN3: "latentport/LPCombine-Qwen3-14B",
     FLASH_NEXT: "latentport/LPCombine-Qwen3.8-Flash-Next",
+    QWEN4: "latentport/LPCombine-Qwen4-35B-A3B",
 }
 LEGACY_CACHE_BACKENDS = {
     DEFAULT_MODEL: ("nf4",),
@@ -23,6 +24,7 @@ LEGACY_CACHE_BACKENDS = {
     GEMMA: ("bf16",),
     QWEN3: ("bf16",),
     FLASH_NEXT: ("bf16",),
+    QWEN4: ("bf16",),
 }
 ALIASES = {alias.casefold(): base for base, repo in PROFILE_REPOS.items()
            for alias in (repo, repo.rsplit("/", 1)[1])}
@@ -91,6 +93,8 @@ def _recover_legacy(model, right, base, backend):
         from ._combine_values import recover_tokens
     elif base == FLASH_NEXT:
         from ._combine_flash import recover_tokens
+    elif base == QWEN4:
+        from ._combine_qwen4 import recover_tokens
     else:
         from ._combine_readout import recover_tokens
     return recover_tokens(model, right)

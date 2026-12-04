@@ -26,7 +26,7 @@ assert files("latentport").joinpath("configs/lpcompact-qwen3-14b.json").is_file(
 assert callable(latentport.State.compact)
 assert callable(latentport.State.combine)
 for profile in ("qwen3.8-27b", "qwen3.5-4b", "qwen3.5-9b", "gemma-4-31b-it",
-                "qwen3-14b", "qwen3.8-flash-next"):
+                "qwen3-14b", "qwen3.8-flash-next", "qwen4-35b-a3b"):
     assert files("latentport").joinpath(f"configs/lpcombine-{profile}.json").is_file()
 assert files('latentport').joinpath('configs/lpcompact-qwen3.8-flash-next.json').is_file()
 for size in ('4b', '9b'):

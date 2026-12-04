@@ -1,6 +1,7 @@
 """LPCombine supports immutable, resident, restored and cache-only inputs."""
 from dataclasses import replace
 import json
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -128,6 +129,22 @@ def test_hub_profile_manifest_and_offline_pin(tmp_path, monkeypatch):
         load_profile.cache_clear()
 
 
+def test_qwen4_verifies_near_match_at_first_position(monkeypatch):
+    from latentport._combine_qwen4 import _verify
+
+    text = SimpleNamespace(embed_tokens=SimpleNamespace(num_embeddings=3))
+    table = torch.tensor([1.0, 0.95, 2.0])
+
+    def fingerprints(_text, ids, cache=None):
+        return table[ids, None], torch.ones_like(ids[..., None], dtype=torch.float32), None
+
+    monkeypatch.setattr("latentport._combine_qwen4.shallow_fingerprints", fingerprints)
+    expected = torch.tensor([[0, 2]])
+    values, keys, _ = fingerprints(text, expected)
+    ids, _ = _verify(text, torch.tensor([[1, 0], [2, 0]]), values, keys, 0.003, ())
+    assert torch.equal(ids, expected[0])
+
+
 @pytest.mark.parametrize("kind", [BF16Backend, NF4Backend])
 def test_resident_replay_opt_in_preserves_forks_and_continues(kind, tmp_path):
     with tiny_backend(kind) as (backend, identity, _):
@@ -164,7 +181,7 @@ def test_cli_combines_saved_states(model, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("alias", [
     "LPCombine-Qwen3.5-4B", "LPCombine-Qwen3.5-9B", "LPCombine-Gemma-4-31B-it",
-    "LPCombine-Qwen3-14B", "LPCombine-Qwen3.8-Flash-Next",
+    "LPCombine-Qwen3-14B", "LPCombine-Qwen3.8-Flash-Next", "LPCombine-Qwen4-35B-A3B",
 ])
 def test_family_profiles_join_ordered_histories(alias):
     from latentport._combine import ALIASES

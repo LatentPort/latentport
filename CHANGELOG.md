@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.16
+
+- Add LPCombine for Qwen4-35B-A3B, including a trained BF16 readout for native cache-only recovery.
+- Align the Qwen4 installation extra with the Hub client required by Transformers 5.26.
+
 ## 0.4.15
 
 - Default Qwen4-35B-A3B to its native 1,048,576-position logical context and KV capacity. Snapshots saved with the previous default remain compatible.
