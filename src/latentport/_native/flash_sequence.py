@@ -1,4 +1,4 @@
-"""Isolated llama.cpp worker for the Flash-Next GGUF runtime."""
+"""Isolated llama.cpp workers for standalone GGUF runtimes."""
 from dataclasses import replace
 import pickle
 import struct
@@ -6,8 +6,8 @@ import subprocess
 import sys
 from threading import RLock
 
-from .flash_native import flash_library_path
-from .sequence import FLASH_STATE_ABI, Sequence, SequenceBackend, choose_gpu_layers, model_files
+from .flash_native import flash_library_path, qwen4_library_path
+from .sequence import FLASH_STATE_ABI, QWEN4_STATE_ABI, Sequence, SequenceBackend, choose_gpu_layers, model_files
 from .._models import model_geometry
 from ..errors import CapabilityError, CompatibilityError, StateError
 from ..state import State
@@ -27,11 +27,11 @@ def _send(stream, value):
 def _receive(stream):
     header = stream.read(_HEADER.size)
     if len(header) != _HEADER.size:
-        raise EOFError("Flash-Next runtime closed its pipe")
+        raise EOFError("GGUF runtime closed its pipe")
     size, = _HEADER.unpack(header)
     payload = stream.read(size)
     if len(payload) != size:
-        raise EOFError("Flash-Next runtime returned an incomplete response")
+        raise EOFError("GGUF runtime returned an incomplete response")
     return pickle.loads(payload)
 
 
@@ -47,6 +47,7 @@ def _tensors(values):
 
 class FlashSequenceBackend(SequenceBackend):
     state_abi = FLASH_STATE_ABI
+    _library_path = staticmethod(flash_library_path)
 
     def __init__(self, path, metadata, spec, options, context):
         self.files = model_files(path)
@@ -58,13 +59,13 @@ class FlashSequenceBackend(SequenceBackend):
     def _rpc(self, operation, *arguments):
         with self.lock:
             if self.closed:
-                raise StateError("The Flash-Next GGUF model is closed")
+                raise StateError("The GGUF model is closed")
             if self.process is None:
                 layers = self.options.gpu_layers
                 if layers is None:
                     layers = 0 if self.options.library is None else choose_gpu_layers(
                         len(model_geometry(self.spec["repo_id"])["types"]), self.files)
-                options = replace(self.options, gpu_layers=layers, library=str(flash_library_path(self.options)))
+                options = replace(self.options, gpu_layers=layers, library=str(self._library_path(self.options)))
                 self.process = subprocess.Popen([sys.executable, "-u", "-m", __name__],
                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
                 self._exchange("open", self.files[0], self.metadata, self.spec, options, self.context)
@@ -75,7 +76,7 @@ class FlashSequenceBackend(SequenceBackend):
             _send(self.process.stdin, (operation, arguments))
             error, payload = _receive(self.process.stdout)
         except (EOFError, OSError) as exc:
-            raise StateError("Flash-Next native runtime exited during " + operation) from exc
+            raise StateError("Native GGUF runtime exited during " + operation) from exc
         if error:
             raise _ERRORS.get(error, StateError)(payload)
         return payload
@@ -141,6 +142,11 @@ class FlashSequenceBackend(SequenceBackend):
                 except subprocess.TimeoutExpired:
                     process.terminate()
                     process.wait(timeout=5)
+
+
+class Qwen4SequenceBackend(FlashSequenceBackend):
+    state_abi = QWEN4_STATE_ABI
+    _library_path = staticmethod(qwen4_library_path)
 
 
 class FlashSequence:

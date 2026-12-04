@@ -1,0 +1,191 @@
+{
+  "nf4": {
+    "base_model": "Qwen/Qwen4-35B-A3B",
+    "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+    "backend": "nf4",
+    "weight_fingerprint": "nf4-sha256:c725891354476d682bef514fe16411f02eb6905a6efd99d914aa6c529bfb4a95:execution:83b2cf111fbdb019edccf780198da9be651d636c17d193487d93e41e2f8dd630",
+    "state_abi": "qwen4-moe.complete-indexed-text.v1",
+    "gpu": "NVIDIA L40S",
+    "gpu_layers": null,
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 26,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 3.681,
+        "exact_generated_tokens": 4
+      },
+      {
+        "case": 2,
+        "right_tokens": 18,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 5.564,
+        "exact_generated_tokens": 4
+      },
+      {
+        "case": 3,
+        "right_tokens": 10,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 3.793,
+        "exact_generated_tokens": 4
+      }
+    ],
+    "nf4_dense_projections": 604,
+    "nf4_cached_expert_projections": 1024
+  },
+  "gguf": {
+    "base_model": "Qwen/Qwen4-35B-A3B",
+    "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+    "backend": "gguf",
+    "weight_fingerprint": "gguf-sha256:8b2eaf5b9fb060196e0ad2132b87083beb7b66889a4a757ef3d83fdb0b708e9e:execution:812ea01f7c97d6d8f9bf19115ca4650f642117145aadce216f407fb07ce3c7cc",
+    "state_abi": "llama.cpp.b12977.qwen4.sequence.v1",
+    "gpu": "NVIDIA GeForce RTX 5090",
+    "gpu_layers": 25,
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 26,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 1.671,
+        "exact_generated_tokens": 4
+      },
+      {
+        "case": 2,
+        "right_tokens": 18,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 0.297,
+        "exact_generated_tokens": 4
+      },
+      {
+        "case": 3,
+        "right_tokens": 10,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 0.25,
+        "exact_generated_tokens": 4
+      }
+    ],
+    "weights_source": "ggml-org/Qwen4-35B-A3B-GGUF",
+    "weights_revision": "06c1bf24df22f0045948928730f4ac8169a81f30",
+    "weights_quantization": "Q4_K_M",
+    "llama_cpp_build": "b12977"
+  },
+  "gguf-cpu": {
+    "base_model": "Qwen/Qwen4-35B-A3B",
+    "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+    "backend": "gguf",
+    "weight_fingerprint": "gguf-sha256:8b2eaf5b9fb060196e0ad2132b87083beb7b66889a4a757ef3d83fdb0b708e9e",
+    "state_abi": "llama.cpp.b12977.qwen4.sequence.v1",
+    "gpu": null,
+    "gpu_layers": 0,
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 26,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 1.766,
+        "recovery": "input_embeddings"
+      }
+    ],
+    "weights_source": "ggml-org/Qwen4-35B-A3B-GGUF",
+    "weights_revision": "06c1bf24df22f0045948928730f4ac8169a81f30",
+    "weights_quantization": "Q4_K_M",
+    "llama_cpp_build": "b12977"
+  },
+  "bf16-smoke": {
+    "base_model": "Qwen/Qwen4-35B-A3B",
+    "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+    "backend": "bf16",
+    "weight_fingerprint": "bf16-sha256:c725891354476d682bef514fe16411f02eb6905a6efd99d914aa6c529bfb4a95:execution:812ea01f7c97d6d8f9bf19115ca4650f642117145aadce216f407fb07ce3c7cc",
+    "state_abi": "qwen4-moe.complete-indexed-text.v1",
+    "gpu": "NVIDIA L40S",
+    "gpu_layers": null,
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 26,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 1.879,
+        "recovery": "input_embeddings",
+        "exact_generated_tokens": 4
+      },
+      {
+        "case": 2,
+        "right_tokens": 18,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 2.117,
+        "recovery": "input_embeddings",
+        "exact_generated_tokens": 4
+      },
+      {
+        "case": 3,
+        "right_tokens": 10,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 1.928,
+        "recovery": "input_embeddings",
+        "exact_generated_tokens": 4
+      }
+    ]
+  },
+  "bf16-learned": {
+    "base_model": "Qwen/Qwen4-35B-A3B",
+    "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+    "backend": "bf16",
+    "weight_fingerprint": "bf16-sha256:c725891354476d682bef514fe16411f02eb6905a6efd99d914aa6c529bfb4a95:execution:812ea01f7c97d6d8f9bf19115ca4650f642117145aadce216f407fb07ce3c7cc",
+    "state_abi": "qwen4-moe.complete-indexed-text.v1",
+    "gpu": "NVIDIA L40S",
+    "gpu_layers": null,
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 26,
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "disk_round_trip": true,
+        "combine_seconds": 14.04,
+        "recovery": "trained_bf16_readout"
+      }
+    ]
+  }
+}

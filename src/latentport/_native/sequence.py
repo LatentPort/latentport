@@ -9,7 +9,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from .engine import Library, library_path
-from .._models import FLASH_NEXT, GEMMA, QWEN3, model_geometry
+from .._models import FLASH_NEXT, GEMMA, QWEN3, QWEN4, model_geometry
 from .._tokens import token_ids
 from ..context import execution_weights
 from ..errors import CapabilityError, CompatibilityError, StateError
@@ -18,7 +18,12 @@ from ..state import State
 
 STATE_ABI = "llama.cpp.b19cbe9.sequence.v1"
 FLASH_STATE_ABI = "llama.cpp.b12503.sequence.v1"
-ARCHITECTURES = {FLASH_NEXT: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
+QWEN4_STATE_ABI = "llama.cpp.b12977.qwen4.sequence.v1"
+STOCK_RUNTIMES = {
+    FLASH_NEXT: ("Flash-Next", "b12503", b"4577932fa", FLASH_STATE_ABI),
+    QWEN4: ("Qwen4", "b12977", b"1579b0254", QWEN4_STATE_ABI),
+}
+ARCHITECTURES = {FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
 SHARD = re.compile(r"(.+)-(\d{5})-of-(\d{5})\.gguf")
 
 # The by-value layouts come from include/llama.h at the revision pinned in
@@ -56,13 +61,14 @@ class FlashContextParams(ct.Structure):
     _fields_[_position:_position] = [("moe_cache_size", ct.c_size_t), ("moe_cache_cpu_share", F)]
 
 
-def _stock_library(path):
+def _stock_library(path, repo):
     dirs = [os.add_dll_directory(str(path.parent))] if os.name == "nt" else []
     base_name = "ggml-base.dll" if os.name == "nt" else "libggml-base.so"
     base = ct.CDLL(str(path.with_name(base_name)))
     base.ggml_commit.restype = ct.c_char_p
-    if not (base.ggml_commit() or b"").startswith(b"4577932fa"):
-        raise CapabilityError("Flash-Next GGUF requires a llama.cpp b12503 library")
+    model, tag, commit, _ = STOCK_RUNTIMES[repo]
+    if not (base.ggml_commit() or b"").startswith(commit):
+        raise CapabilityError(f"{model} GGUF requires a llama.cpp {tag} library")
     lib = ct.CDLL(str(path))
     name = "ggml.dll" if os.name == "nt" else "libggml.so"
     ggml = ct.CDLL(str(path.with_name(name)))
@@ -78,11 +84,11 @@ class Batch(ct.Structure):
 
 
 @lru_cache(maxsize=4)
-def _native(path, flash=False):
-    binding = _stock_library(path) if flash else Library(path)
+def _native(path, stock=None):
+    binding = _stock_library(path, stock) if stock else Library(path)
     lib = binding.lib
     size = ct.c_size_t
-    context_params = FlashContextParams if flash else ContextParams
+    context_params = FlashContextParams if stock else ContextParams
     signatures = {
         "llama_backend_init": ([], None),
         "llama_supports_gpu_offload": ([], B),
@@ -155,11 +161,12 @@ class SequenceBackend:
         self.files = model_files(path)
         self.metadata, self.spec = metadata, spec
         self.options, self.context = options, context
-        self.array_only = spec["repo_id"] == FLASH_NEXT
+        repo = spec["repo_id"]
+        self.array_only = repo in STOCK_RUNTIMES
         if self.array_only:
-            self.state_abi = FLASH_STATE_ABI
+            self.state_abi = STOCK_RUNTIMES[repo][3]
             path = Path(options.library).resolve()
-            self.binding = _native(path, flash=True)
+            self.binding = _native(path, stock=repo)
         else:
             self.binding = _native(library_path(options.library))
         self.lib = self.binding.lib

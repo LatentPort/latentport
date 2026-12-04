@@ -84,8 +84,6 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             raise ValueError("max_logical_positions must be a positive integer")
         if max_logical_positions > native_limit and position_policy is None and policy == "default":
             policy = "yarn4" if backend == "gguf" or max_logical_positions == 4 * native_limit else "yarn"
-    if repo == QWEN4 and backend != "bf16":
-        raise CompatibilityError("Qwen4 supports BF16 text execution")
     if separate_decoder and backend == "gguf" and policy != "default":
         raise CompatibilityError("This GGUF model requires native text positions")
     if backend == "gguf" and policy not in ("default", "yarn4"):
@@ -113,11 +111,11 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         require_backend(backend, transformer_only=True)
     else:
         require_backend(backend)
-    if repo == QWEN4:
+    if repo == QWEN4 and backend != "gguf":
         try:
             from ._reference.qwen4 import Qwen4Backend
         except ImportError as exc:
-            raise CompatibilityError('Install "latentport[qwen4]" for the Qwen4 BF16 backend') from exc
+            raise CompatibilityError('Install "latentport[qwen4]" or "latentport[qwen4-nf4]" for Qwen4 CUDA execution') from exc
     from .hub import model_snapshot
     geometry = model_geometry(repo)
     spec = {"repo_id": repo, "revision": revision, "metadata_files": {}, "geometry": geometry,
@@ -157,7 +155,7 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             quantization = NF4_CONFIG
             if not separate_decoder:
                 runtime_type = NF4Backend
-            elif repo == FLASH_NEXT:
+            elif repo in (FLASH_NEXT, QWEN4):
                 quantization = {**quantization, "expert_quantization": "nf4-on-demand"}
         if repo == QWEN36:
             from ._reference.qwen36 import Qwen36Backend
@@ -177,18 +175,23 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             default_size = min(66560, default_size)
             if separate_decoder and max_kv_positions is None:
                 default_size = min(8192, default_size)
-        options = (replace(native_options, position_policy=context.position_policy, physical_limit=context.physical_limit,
-                           max_logical_positions=max_logical_positions)
+        # Standalone Qwen4 sequences enforce their own checkpoint position policy.
+        physical_limit = min(context.physical_limit, NATIVE_POSITIONS) if repo == QWEN4 else context.physical_limit
+        logical_limit = None if repo == QWEN4 else max_logical_positions
+        options = (replace(native_options, position_policy=context.position_policy, physical_limit=physical_limit,
+                           max_logical_positions=logical_limit)
                    if native_options is not None else NativeOptions(
                        context_size=default_size, mtp_drafts=0,
-                       position_policy=context.position_policy, physical_limit=context.physical_limit,
-                       max_logical_positions=max_logical_positions))
+                       position_policy=context.position_policy, physical_limit=physical_limit,
+                       max_logical_positions=logical_limit))
         if separate_decoder:
             if repo == FLASH_NEXT:
                 from ._native.flash_sequence import FlashSequenceBackend as SequenceBackend
+            elif repo == QWEN4:
+                from ._native.flash_sequence import Qwen4SequenceBackend as SequenceBackend
             else:
                 from ._native.sequence import SequenceBackend
-            runtime = SequenceBackend(model_path, metadata, spec, options, context)
+            runtime = SequenceBackend(model_path, tokenizer_path, spec, options, context)
             weights = runtime.weights()
         else:
             library_path(options.library)
@@ -210,10 +213,10 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         template = {"sha256": hashlib.sha256(text.encode()).hexdigest()}
     identity = ModelIdentity(repo, revision, runtime.name, weights, revision,
                              template["sha256"], runtime.state_abi)
-    if repo == QWEN4:
+    if repo == QWEN4 and backend != "gguf":
         runtime.tokenizer_path = tokenizer_path
     model = Model(identity, runtime, role="target")
-    if repo != QWEN4 and revision == MODEL_REVISIONS[repo]:
+    if revision == MODEL_REVISIONS[repo]:
         from ._combine_activation import for_model
 
         model._embedding_cache = for_model(runtime, identity, model_path)

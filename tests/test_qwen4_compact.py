@@ -14,9 +14,28 @@ from latentport.errors import CompatibilityError, StateError
 from latentport.single import load_model
 
 
-def test_qwen4_rejects_quantized_backends():
-    with pytest.raises(CompatibilityError, match="BF16"):
-        load_model(QWEN4, backend="nf4")
+def test_qwen4_gguf_requires_native_positions():
+    with pytest.raises(CompatibilityError, match="native text positions"):
+        load_model(QWEN4, backend="gguf", position_policy="yarn4")
+
+
+def test_qwen4_gguf_default_loader(monkeypatch, tmp_path):
+    from latentport._native.sequence import QWEN4_STATE_ABI
+
+    tokenizer = tmp_path / "tokenizer-compat"
+    tokenizer.mkdir()
+    (tokenizer / "chat_template.jinja").write_text("test", encoding="utf-8")
+    path = tmp_path / "model.gguf"
+    path.write_bytes(b"GGUF")
+    monkeypatch.setattr("latentport.hub._snapshot", lambda *args, **kwargs: tmp_path)
+    monkeypatch.setattr("latentport._dependencies.require_backend", lambda *args, **kwargs: None)
+
+    model = load_model(QWEN4, backend="gguf", model_path=path)
+    assert model.identity.state_abi == QWEN4_STATE_ABI
+    assert model.backend.metadata == tokenizer
+    assert model.backend.context.logical_limit == 1_048_576
+    assert model.backend.options.context_size == 8192
+    assert model._embedding_cache is not None
 
 
 def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
@@ -26,6 +45,7 @@ def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
 
         def __init__(self, paths, specs, *, options, **kwargs):
             self.options = options
+            self.name = kwargs["precision"]
 
     tokenizer = tmp_path / "tokenizer-compat"
     tokenizer.mkdir()
@@ -36,6 +56,7 @@ def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "latentport._reference.qwen4", SimpleNamespace(Qwen4Backend=Backend))
 
     model = load_model(QWEN4, model_path=tmp_path)
+    assert model._embedding_cache is not None
     options = model.backend.options
     assert options.logical_limit == options.physical_limit == 1_048_576
     options.check(262_144, 262_144, 4)
@@ -64,6 +85,11 @@ def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
         extended_options.check(8_002_048, 224_000, 1)
     assert extended.identity.weights.startswith("bf16-sha256:fixture:execution:")
     assert extended.identity != model.identity
+
+    nf4 = load_model(QWEN4, backend="nf4", model_path=tmp_path)
+    assert nf4.identity.backend == "nf4"
+    assert nf4.identity != model.identity
+    assert nf4._embedding_cache is not None
 
 
 def test_qwen4_keeps_whole_indexer_blocks_and_partial_tail(monkeypatch, tmp_path):

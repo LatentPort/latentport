@@ -2,7 +2,9 @@
 
 ## 0.4.16
 
-- Add LPCombine for Qwen4-35B-A3B, including a trained BF16 readout for native cache-only recovery.
+- Add Qwen4-35B-A3B LPCombine with token replay and cache-only recovery on BF16, NF4, and GGUF.
+- Recover tokens from cached input embeddings in newly captured Qwen4 states. Support earlier BF16 states with the trained attention readout.
+- Add Qwen4 NF4 expert and dense projections and a pinned llama.cpp runtime for Qwen4 GGUF.
 - Align the Qwen4 installation extra with the Hub client required by Transformers 5.26.
 
 ## 0.4.15

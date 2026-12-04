@@ -4,7 +4,7 @@
   "repo_id": "latentport/LPCombine-Qwen4-35B-A3B",
   "base_model": "Qwen/Qwen4-35B-A3B",
   "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
-  "revision": "local",
+  "revision": "75d843e4293decbd5c674617e5e97aa2e4c96469",
   "filename": "model.safetensors",
   "sha256": "d73fb7f188097b018cc18b02799fb1b55af74fd40c0e9e6a9e68d973f1d369ce",
   "bytes": 16793880,
@@ -18,7 +18,15 @@
     "bf16": [
       "tokens",
       "cache"
+    ],
+    "nf4": [
+      "tokens",
+      "cache"
+    ],
+    "gguf": [
+      "tokens",
+      "cache"
     ]
   },
-  "runtime_version": "0.4.15"
+  "runtime_version": "0.4.16"
 }
