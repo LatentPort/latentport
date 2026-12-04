@@ -277,15 +277,15 @@ Load `Qwen/Qwen3.6-35B-A3B` with the BF16, NF4, or GGUF backend and call `state.
 
 ## Qwen4-35B-A3B
 
-Install `latentport[qwen4]` in a CUDA PyTorch environment for BF16 and NF4. Use
+Install `latentport[qwen4]` for BF16 or `latentport[qwen4-nf4]` for NF4 in a CUDA PyTorch environment. Use
 `lp.load_model("Qwen/Qwen4-35B-A3B", backend="bf16")` or pass `backend="nf4"`.
 NF4 quantizes the projection weights while preserving BF16 attention KV and
 the same recurrent-state layout as the BF16 backend.
 
-For GGUF, install `latentport[gguf]` and pass `backend="gguf"` with the first
+For GGUF, install `latentport[qwen4-gguf]` and pass `backend="gguf"` with the first
 shard of the [official Q4_K_M checkpoint](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30)
-as `model_path`. The runtime can install the pinned llama.cpp b12973 CPU library
-on Linux or Windows x64. Pass a b12973 CUDA library with `NativeOptions.library`
+as `model_path`. The runtime can install the pinned llama.cpp b12977 CPU library
+on Linux or Windows x64. Pass a b12977 CUDA library with `NativeOptions.library`
 for GPU execution. GGUF snapshots preserve that build's QSA index and recurrent state.
 
 Call `state.compact()` on all three backends. Normal activation starts at 65,536

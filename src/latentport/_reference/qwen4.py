@@ -1,4 +1,4 @@
-"""Qwen4 text execution with BF16 or NF4 weights and a complete indexed cache."""
+"""Native Qwen4 text execution with host-backed expert and n-gram weights."""
 from contextlib import contextmanager, nullcontext
 import json
 from unittest.mock import patch
@@ -15,7 +15,7 @@ from ..errors import CapabilityError, StateError
 from ..state import State
 from .bf16 import BF16Backend
 from . import cache_abi
-from .flash_weights import NF4Projections, ShardedEmbedding, Store, StreamExperts
+from .flash_weights import ShardedEmbedding, Store, StreamExperts
 from .live import LiveCache, LiveDecode
 from .native import KERNEL_LOCK
 from .rotary import configure_global_yarn
@@ -27,7 +27,9 @@ def load_weights(snapshot, *, options=None, nf4=False):
     resident_layers = max(0, min(40, int((free_gib - 24) / 1.5)))
     quantization = None
     if nf4:
+        from .flash_weights import NF4Projections
         from .nf4 import quantized_linear
+
         quantization = NF4Projections()
         resident_layers = 0
     config = AutoConfig.from_pretrained(snapshot, local_files_only=True).text_config
@@ -63,7 +65,7 @@ def load_weights(snapshot, *, options=None, nf4=False):
             data = store[key]
             if data.shape != param.shape:
                 raise ValueError((key, data.shape, param.shape))
-            if nf4 and field == "weight" and isinstance(mod, nn.Linear) and parent != "lm_head":
+            if nf4 and isinstance(mod, nn.Linear) and mod.bias is None and parent != "lm_head":
                 model.set_submodule(parent, quantized_linear(mod, data, "cuda:0"))
             else:
                 setattr(mod, field, nn.Parameter(data.cuda(), requires_grad=False))

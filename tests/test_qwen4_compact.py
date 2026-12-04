@@ -20,6 +20,23 @@ def test_qwen4_gguf_rejects_unqualified_extended_positions():
         load_model(QWEN4, backend="gguf", position_policy="yarn4")
 
 
+def test_qwen4_gguf_default_loader(monkeypatch, tmp_path):
+    tokenizer = tmp_path / "tokenizer-compat"
+    tokenizer.mkdir()
+    (tokenizer / "chat_template.jinja").write_text("test", encoding="utf-8")
+    path = tmp_path / "model.gguf"
+    path.write_bytes(b"GGUF")
+    monkeypatch.setattr("latentport.hub._snapshot", lambda *args, **kwargs: tmp_path)
+    monkeypatch.setattr("latentport._dependencies.require_backend", lambda *args, **kwargs: None)
+
+    model = load_model(QWEN4, backend="gguf", model_path=path)
+    assert model.identity.state_abi == QWEN4_GGUF_ABI
+    assert model.backend.metadata == tokenizer
+    assert model.backend.context.logical_limit == 1_048_576
+    assert model.backend.options.context_size == 66_560
+    assert model._embedding_cache is not None
+
+
 @pytest.mark.parametrize("transposed", [False, True])
 def test_qwen4_gguf_sequence_compacts_mirrored_rows(monkeypatch, transposed):
     import numpy as np
@@ -42,8 +59,10 @@ def test_qwen4_gguf_sequence_compacts_mirrored_rows(monkeypatch, transposed):
         return b"".join(payload)
 
     raw = bytearray(SEQUENCE_HEADER + cache(512, True) + recurrent + cache(256, False))
-    components = {"sequence": torch.frombuffer(raw, dtype=torch.uint8), "P": torch.arange(count),
-                  "recurrent_size": torch.tensor([len(recurrent)]), "logits": torch.zeros(1, 4)}
+    from latentport.state import INPUT_EMBEDDINGS
+    embeddings = torch.ones(count, 2)
+    components = {"sequence": torch.frombuffer(raw, dtype=torch.uint8), "logits": torch.zeros(1, 4),
+                  INPUT_EMBEDDINGS: embeddings}
     rev = MODEL_REVISIONS[QWEN4]
     state = State(ModelIdentity(QWEN4, rev, "gguf", rev, rev, "template", QWEN4_GGUF_ABI),
                   count, "context_ready", "test", _components=components)
@@ -52,7 +71,8 @@ def test_qwen4_gguf_sequence_compacts_mirrored_rows(monkeypatch, transposed):
     child = state.compact(force=True)
     assert child.clock == count and child.physical_kv_length == 1025
     tensors = child._read_tensors()
-    compacted = SequenceArchive(tensors["sequence"].numpy(), len(recurrent))
+    compacted = SequenceArchive(tensors["sequence"].numpy())
+    assert child._input_embeddings() is embeddings
     assert compacted.recurrent.tobytes() == recurrent
     assert np.array_equal(compacted.positions, tensors["P"].numpy())
     assert np.array_equal(compacted.attention.values[0].values()[:, 0], compacted.positions)
@@ -77,6 +97,7 @@ def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "latentport._reference.qwen4", SimpleNamespace(Qwen4Backend=Backend))
 
     model = load_model(QWEN4, model_path=tmp_path)
+    assert model._embedding_cache is not None
     options = model.backend.options
     assert options.logical_limit == options.physical_limit == 1_048_576
     options.check(262_144, 262_144, 4)
@@ -109,6 +130,7 @@ def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
     nf4 = load_model(QWEN4, model_path=tmp_path, backend="nf4", max_logical_positions=8_002_048)
     assert nf4.backend.options == extended_options
     assert nf4.identity.state_abi == QWEN4_ABI
+    assert nf4._embedding_cache is not None
     assert nf4.identity.weights.startswith("nf4-sha256:fixture:execution:")
 
 

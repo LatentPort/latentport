@@ -1,4 +1,4 @@
-"""Isolated llama.cpp workers for the Flash-Next and Qwen4 GGUF runtimes."""
+"""Isolated llama.cpp workers for standalone GGUF runtimes."""
 from dataclasses import replace
 import pickle
 import struct
@@ -6,9 +6,9 @@ import subprocess
 import sys
 from threading import RLock
 
-from .flash_native import flash_library_path
-from .sequence import FLASH_STATE_ABI, Sequence, SequenceBackend, choose_gpu_layers, model_files
-from .._models import QWEN4, QWEN4_GGUF_ABI, model_geometry
+from .flash_native import flash_library_path, qwen4_library_path
+from .sequence import FLASH_STATE_ABI, QWEN4_STATE_ABI, Sequence, SequenceBackend, choose_gpu_layers, model_files
+from .._models import model_geometry
 from ..errors import CapabilityError, CompatibilityError, StateError
 from ..state import State
 
@@ -27,11 +27,11 @@ def _send(stream, value):
 def _receive(stream):
     header = stream.read(_HEADER.size)
     if len(header) != _HEADER.size:
-        raise EOFError("Native GGUF runtime closed its pipe")
+        raise EOFError("GGUF runtime closed its pipe")
     size, = _HEADER.unpack(header)
     payload = stream.read(size)
     if len(payload) != size:
-        raise EOFError("Native GGUF runtime returned an incomplete response")
+        raise EOFError("GGUF runtime returned an incomplete response")
     return pickle.loads(payload)
 
 
@@ -47,13 +47,11 @@ def _tensors(values):
 
 class FlashSequenceBackend(SequenceBackend):
     state_abi = FLASH_STATE_ABI
+    _library_path = staticmethod(flash_library_path)
 
     def __init__(self, path, metadata, spec, options, context):
         self.files = model_files(path)
         self.metadata, self.spec, self.options, self.context = metadata, spec, options, context
-        self.indexed_qwen4 = spec["repo_id"] == QWEN4
-        if self.indexed_qwen4:
-            self.state_abi = QWEN4_GGUF_ABI
         self.lock = RLock()
         self.process = self.tokenizer = self.eos = None
         self.closed = False
@@ -61,14 +59,13 @@ class FlashSequenceBackend(SequenceBackend):
     def _rpc(self, operation, *arguments):
         with self.lock:
             if self.closed:
-                raise StateError("The native GGUF model is closed")
+                raise StateError("The GGUF model is closed")
             if self.process is None:
                 layers = self.options.gpu_layers
                 if layers is None:
                     layers = 0 if self.options.library is None else choose_gpu_layers(
                         len(model_geometry(self.spec["repo_id"])["types"]), self.files)
-                options = replace(self.options, gpu_layers=layers,
-                                  library=str(flash_library_path(self.options, qwen4=self.indexed_qwen4)))
+                options = replace(self.options, gpu_layers=layers, library=str(self._library_path(self.options)))
                 self.process = subprocess.Popen([sys.executable, "-u", "-m", __name__],
                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
                 self._exchange("open", self.files[0], self.metadata, self.spec, options, self.context)
@@ -147,11 +144,16 @@ class FlashSequenceBackend(SequenceBackend):
                     process.wait(timeout=5)
 
 
+class Qwen4SequenceBackend(FlashSequenceBackend):
+    state_abi = QWEN4_STATE_ABI
+    _library_path = staticmethod(qwen4_library_path)
+
+
 class FlashSequence:
     def __init__(self, backend, identity, values=None, clock=0, parent=None, *, decoding=False):
         self.backend, self.identity = backend, identity
         self.clock, self.parent_id, self.decoding = clock, parent, decoding
-        self._physical = len(values["P"]) if values is not None and backend.indexed_qwen4 else clock
+        self._physical = len(values["P"]) if values is not None and "P" in values else clock
         self.logits = values["logits"].clone() if values is not None else None
         self.handle = backend._rpc("sequence", identity, _arrays(values), clock)
 
@@ -163,7 +165,7 @@ class FlashSequence:
         import torch
 
         if self.handle is None:
-            raise StateError("The native GGUF sequence is closed")
+            raise StateError("The Flash-Next sequence is closed")
         self.clock, self._physical, scores = self.backend._rpc("append", self.handle, tuple(ids))
         self.logits = torch.from_numpy(scores)
         return self.logits
@@ -173,7 +175,7 @@ class FlashSequence:
 
     def snapshot(self, *, release=False):
         if self.handle is None:
-            raise StateError("The native GGUF sequence is closed")
+            raise StateError("The Flash-Next sequence is closed")
         values = _tensors(self.backend._rpc("values", self.handle))
         if self.decoding:
             return values

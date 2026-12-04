@@ -310,7 +310,11 @@ replayed token count. It round-trips via `State.save()`. The resulting
 state can be queried, continued or forked. Compaction remains available on
 backends that expose the attention tensors required by LPCompact.
 
-All six profiles accept `backend="bf16"`, `"nf4"` or `"gguf"`.
+The Qwen4-35B-A3B profile uses `backend="bf16"` and the `latentport[qwen4]`
+extra. Its learned readout reconstructs the right-hand tokens from the
+native, dense attention cache. An independently captured right-hand state
+from `model.live()` works with `method="cache"` at native positions.
+The other six profiles accept `backend="bf16"`, `"nf4"` or `"gguf"`.
 Loading an LPCombine alias resolves the profile's Hub `config.json`. The
 runtime checks its base checkpoint pin and can use the packaged profile
 when the Hub is unreachable.

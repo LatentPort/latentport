@@ -97,13 +97,14 @@ def _compact_qwen4_gguf(state, ratio, force):
     import torch
     from .._native.qwen4_state import KV_LAYERS, SequenceArchive
     from ..flash_next import _blocks
+    from ..state import INPUT_EMBEDDINGS
     from .weights import score
 
     values = state._read_tensors(device="cpu")
-    sequence, recurrent = values["sequence"], values["recurrent_size"]
-    archive = SequenceArchive(sequence.numpy(), int(recurrent[0]))
-    positions = values["P"].numpy()
-    if not np.array_equal(positions, archive.positions) or positions.max() != state.clock - 1:
+    archive = SequenceArchive(values["sequence"].numpy())
+    positions = archive.positions
+    if (("P" in values and not np.array_equal(values["P"].numpy(), positions))
+            or len(positions) != state.physical_kv_length or positions.max() != state.clock - 1):
         raise StateError("Qwen4 GGUF positions differ from the saved sequence")
     physical = len(positions)
     target = budget(physical, ratio)
@@ -121,7 +122,10 @@ def _compact_qwen4_gguf(state, ratio, force):
         selected = _blocks(torch.tensor(score(features, QWEN4)), max(target, protected)).numpy()
     indices = order[selected]
     raw = torch.from_numpy(archive.compact(indices))
-    out = {**values, "sequence": raw, "P": torch.from_numpy(positions[indices])}
+    out = {**values, "sequence": raw, "P": torch.from_numpy(positions[indices].astype(np.int64))}
+    embeddings = state._input_embeddings()
+    if embeddings is not None:
+        out[INPUT_EMBEDDINGS] = embeddings
     retained = len(indices)
     kv_bytes = sum(rows.data.nbytes for rows in (*archive.attention.keys, *archive.attention.values))
     info = CompactionInfo("LPCompact", "0.1", ratio, physical, retained, state.clock, kv_bytes,

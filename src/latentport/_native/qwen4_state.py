@@ -11,6 +11,7 @@ KV_LAYERS = tuple(range(3, 40, 4))
 SEQUENCE_HEADER = struct.pack("<II", 0xaf143cd8, 0)
 _CELL_FIELDS = 6
 _FLOAT16 = 1
+_INDEX_WIDTH = 256
 
 
 @dataclass
@@ -48,17 +49,22 @@ class Cache:
 
 
 class SequenceArchive:
-    def __init__(self, data, recurrent_size):
+    def __init__(self, data):
         if data.dtype != np.uint8 or data.ndim != 1 or not data.flags.c_contiguous:
             raise StateError("Invalid Qwen4 GGUF sequence bytes")
         self.data, self.offset = data, 0
         if self.read(len(SEQUENCE_HEADER)).tobytes() != SEQUENCE_HEADER:
             raise StateError("Invalid Qwen4 GGUF sequence header")
         self.attention = self.read_cache(key_width=512, with_values=True)
-        if not 0 < recurrent_size < len(data) - self.offset:
-            raise StateError("Invalid Qwen4 GGUF recurrent state size")
+        # The pinned index section is a suffix with one FP16 key per attention
+        # cell. Its extent also locates the recurrent section in older snapshots.
+        count = len(self.attention.cells)
+        index_size = 8 + 4 * _CELL_FIELDS * count + 16 + len(KV_LAYERS) * (12 + 2 * _INDEX_WIDTH * count)
+        recurrent_size = len(data) - self.offset - index_size
+        if recurrent_size <= 0:
+            raise StateError("Missing Qwen4 GGUF recurrent state")
         self.recurrent = self.read(recurrent_size)
-        self.index = self.read_cache(key_width=256, with_values=False)
+        self.index = self.read_cache(key_width=_INDEX_WIDTH, with_values=False)
         if self.offset != len(data) or not np.array_equal(self.attention.positions, self.index.positions):
             raise StateError("Qwen4 GGUF index and attention positions disagree")
 

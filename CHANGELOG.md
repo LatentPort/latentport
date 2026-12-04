@@ -1,9 +1,16 @@
 # Changelog
 
-## 0.4.16
+## 0.4.17
 
 - Add Qwen4-35B-A3B NF4 and official Q4_K_M GGUF LPCompact through the standard model and state APIs.
 - Document BF16, NF4 and GGUF qualification for LPCompact model releases.
+
+## 0.4.16
+
+- Add Qwen4-35B-A3B LPCombine with token replay and cache-only recovery on BF16, NF4, and GGUF.
+- Recover tokens from cached input embeddings in newly captured Qwen4 states. Support earlier BF16 states with the trained attention readout.
+- Add Qwen4 NF4 expert and dense projections and a pinned llama.cpp runtime for Qwen4 GGUF.
+- Align the Qwen4 installation extra with the Hub client required by Transformers 5.26.
 
 ## 0.4.15
 

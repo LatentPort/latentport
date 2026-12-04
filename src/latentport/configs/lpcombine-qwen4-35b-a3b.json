@@ -1,0 +1,32 @@
+{
+  "name": "LPCombine-Qwen4-35B-A3B",
+  "version": "1.0",
+  "repo_id": "latentport/LPCombine-Qwen4-35B-A3B",
+  "base_model": "Qwen/Qwen4-35B-A3B",
+  "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "revision": "75d843e4293decbd5c674617e5e97aa2e4c96469",
+  "filename": "model.safetensors",
+  "sha256": "d73fb7f188097b018cc18b02799fb1b55af74fd40c0e9e6a9e68d973f1d369ce",
+  "bytes": 16793880,
+  "training_tokens": 49152,
+  "feature_dimension": 2049,
+  "feature_layer": 3,
+  "bf16_weights": "bf16-sha256:c725891354476d682bef514fe16411f02eb6905a6efd99d914aa6c529bfb4a95",
+  "candidate_limit": 16384,
+  "verification_tolerance": 0.003,
+  "methods": {
+    "bf16": [
+      "tokens",
+      "cache"
+    ],
+    "nf4": [
+      "tokens",
+      "cache"
+    ],
+    "gguf": [
+      "tokens",
+      "cache"
+    ]
+  },
+  "runtime_version": "0.4.16"
+}

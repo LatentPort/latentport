@@ -115,7 +115,7 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         try:
             from ._reference.qwen4 import Qwen4Backend
         except ImportError as exc:
-            raise CompatibilityError('Install "latentport[qwen4]" for Qwen4 text execution') from exc
+            raise CompatibilityError('Install "latentport[qwen4]" or "latentport[qwen4-nf4]" for Qwen4 CUDA execution') from exc
     from .hub import model_snapshot
     geometry = model_geometry(repo)
     spec = {"repo_id": repo, "revision": revision, "metadata_files": {}, "geometry": geometry,
@@ -187,8 +187,10 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         else:
             options = replace(native_options, **overrides)
         if separate_decoder:
-            if repo in (FLASH_NEXT, QWEN4):
+            if repo == FLASH_NEXT:
                 from ._native.flash_sequence import FlashSequenceBackend as SequenceBackend
+            elif repo == QWEN4:
+                from ._native.flash_sequence import Qwen4SequenceBackend as SequenceBackend
             else:
                 from ._native.sequence import SequenceBackend
             runtime = SequenceBackend(model_path, tokenizer_path, spec, options, context)
@@ -213,10 +215,10 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         template = {"sha256": hashlib.sha256(text.encode()).hexdigest()}
     identity = ModelIdentity(repo, revision, runtime.name, weights, revision,
                              template["sha256"], runtime.state_abi)
-    if repo == QWEN4:
+    if repo == QWEN4 and backend != "gguf":
         runtime.tokenizer_path = tokenizer_path
     model = Model(identity, runtime, role="target")
-    if repo != QWEN4 and revision == MODEL_REVISIONS[repo]:
+    if revision == MODEL_REVISIONS[repo]:
         from ._combine_activation import for_model
 
         model._embedding_cache = for_model(runtime, identity, model_path)
