@@ -1,0 +1,58 @@
+{
+  "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "selector_sha256": "cad805dc9ecec1b440a92dbad2fd232bee8c97d2311e5abca67e3f567ec97694",
+  "ratio": 8,
+  "by_task": {
+    "repository_tools": {
+      "total": 32,
+      "full": 32,
+      "compact": 32,
+      "retained": 32
+    },
+    "changing_decisions": {
+      "total": 32,
+      "full": 32,
+      "compact": 32,
+      "retained": 32
+    },
+    "structured_records": {
+      "total": 32,
+      "full": 32,
+      "compact": 32,
+      "retained": 32
+    },
+    "distributed_documents": {
+      "total": 32,
+      "full": 30,
+      "compact": 30,
+      "retained": 28
+    }
+  },
+  "by_length": {
+    "65536": {
+      "total": 64,
+      "full": 62,
+      "compact": 63,
+      "retained": 61
+    },
+    "131072": {
+      "total": 64,
+      "full": 64,
+      "compact": 63,
+      "retained": 63
+    }
+  },
+  "base_model": "Qwen/Qwen4-35B-A3B",
+  "training": {
+    "record_histories": 16,
+    "record_updates": 256,
+    "utility_histories": 32,
+    "utility_updates": 1024,
+    "utility_history_tokens": [
+      16384,
+      32768,
+      65536,
+      131072
+    ]
+  }
+}

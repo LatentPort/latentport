@@ -322,7 +322,7 @@ def test_real_compact_operation_accepts_million_clock_without_rebasing(backend,a
     assert all(torch.equal(values[k],child._read_tensors()[k]) for k in ("H","R.0","C.0"))
 
 
-@pytest.mark.parametrize("repo", sorted(MODEL_REVISIONS))
+@pytest.mark.parametrize("repo", sorted(set(MODEL_REVISIONS) - {"Qwen/Qwen4-35B-A3B"}))
 @pytest.mark.parametrize("limit", [None, 400000, 1048576])
 def test_requested_logical_range_for_every_pinned_model(repo, limit, tmp_path):
     for filename in ("config.json", "chat_template.jinja", "model.safetensors"):

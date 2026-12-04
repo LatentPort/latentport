@@ -274,3 +274,7 @@ Select `Qwen/Qwen3-14B` with `lp.load_model(model_id, backend="bf16")`. Use the 
 ## Qwen3.6-35B-A3B
 
 Load `Qwen/Qwen3.6-35B-A3B` with the BF16, NF4, or GGUF backend and call `state.compact()`. For GGUF, run `python -m latentport install-native` after upgrading, and supply a pinned UD-Q4_K_M or Q8_0 file as `model_path`. The [model card](https://huggingface.co/latentport/LPCompact-Qwen3.6-35B-A3B) links the GGUF revision and reports the four-task BF16 evaluation at 64K and 128K.
+
+## Qwen4-35B-A3B
+
+Install `latentport[qwen4]` in a CUDA PyTorch environment, then use `lp.load_model("Qwen/Qwen4-35B-A3B", backend="bf16")` and `state.compact()`. Normal activation starts at 65,536 physical positions. Compaction keeps whole four-token sparse-attention blocks and the unfinished tail while preserving logical positions. The [model card](https://huggingface.co/latentport/LPCompact-Qwen4-35B-A3B) reports the 64K and 128K evaluations.

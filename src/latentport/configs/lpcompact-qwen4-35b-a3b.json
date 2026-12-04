@@ -1,0 +1,27 @@
+{
+  "name": "LPCompact-Qwen4-35B-A3B",
+  "version": "0.1",
+  "repo_id": "latentport/LPCompact-Qwen4-35B-A3B",
+  "revision": "71e860d683e1ebd5c4576bcc7e6da0d4362102c8",
+  "filename": "model.safetensors",
+  "sha256": "cad805dc9ecec1b440a92dbad2fd232bee8c97d2311e5abca67e3f567ec97694",
+  "base_model": "Qwen/Qwen4-35B-A3B",
+  "base_revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "feature_layers": [
+    3,
+    15,
+    31
+  ],
+  "feature_dimension": 1536,
+  "hidden_dimension": 128,
+  "activation": "gelu",
+  "minimum_physical_positions": 65536,
+  "protected_prefix": 512,
+  "protected_suffix": 512,
+  "kv_budget_floor": 1024,
+  "ratios": [
+    4,
+    8
+  ],
+  "block_size": 4
+}

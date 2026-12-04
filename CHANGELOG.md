@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.14
+
+- Add BF16 text LPCompact for Qwen4-35B-A3B through the standard model and state APIs. Preserve QSA blocks, the unfinished index tail, recurrent state, and original positions.
+
 ## 0.4.13
 
 - Expose a tensor-only LPCompact selector API for external runtimes.

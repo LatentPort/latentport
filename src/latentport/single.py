@@ -13,6 +13,7 @@ from ._models import (
     GEMMA,
     MODEL_REVISIONS,
     QWEN3,
+    QWEN4,
     QWEN36,
     model_geometry,
     native_positions,
@@ -67,7 +68,7 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
     policy = position_policy if position_policy is not None else getattr(native_options, "position_policy", "default")
     capacity = max_kv_positions if max_kv_positions is not None else getattr(native_options, "physical_limit", 262144)
     native_limit = native_positions(repo)
-    separate_decoder = repo in (QWEN3, GEMMA, FLASH_NEXT)
+    separate_decoder = repo in (QWEN4, QWEN3, GEMMA, FLASH_NEXT)
     if max_logical_positions is None:
         max_logical_positions = getattr(native_options, "max_logical_positions", None)
     if max_logical_positions is not None:
@@ -75,6 +76,8 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             raise ValueError("max_logical_positions must be a positive integer")
         if max_logical_positions > native_limit and position_policy is None and policy == "default":
             policy = "yarn4" if backend == "gguf" or max_logical_positions == 4 * native_limit else "yarn"
+    if repo == QWEN4 and (backend != "bf16" or policy != "default"):
+        raise CompatibilityError("Qwen4 supports BF16 with its native position policy")
     if separate_decoder and backend == "gguf" and policy != "default":
         raise CompatibilityError("This GGUF model requires native text positions")
     if backend == "gguf" and policy not in ("default", "yarn4"):
@@ -95,27 +98,39 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
     if repo == QWEN3 and policy == "default":
         from ._reference.qwen3 import Qwen3ContextOptions
         context = Qwen3ContextOptions(policy, context.physical_limit, max_logical_positions, native_limit)
-    if repo in (GEMMA, QWEN3):
+    if repo in (GEMMA, QWEN3, QWEN4):
         require_backend(backend, transformer_only=True)
     else:
         require_backend(backend)
+    if repo == QWEN4:
+        try:
+            from ._reference.qwen4 import Qwen4Backend
+        except ImportError as exc:
+            raise CompatibilityError('Install "latentport[qwen4]" for the Qwen4 BF16 backend') from exc
     from .hub import model_snapshot
     geometry = model_geometry(repo)
     spec = {"repo_id": repo, "revision": revision, "metadata_files": {}, "geometry": geometry,
             "template_kwargs": {"enable_thinking": False}}
     # Resolve pinned tokenizer metadata even when the weights are a local GGUF.
-    metadata = model_snapshot(spec, metadata_only=True)
-    resolved=metadata.name
-    if len(resolved)==40 and all(c in "0123456789abcdef" for c in resolved):
-        revision=spec["revision"]=resolved
+    if repo == QWEN4:
+        from .hub import _snapshot
+        metadata = _snapshot(repo, revision, patterns=["config.json", "tokenizer-compat/*"])
+        tokenizer_path = metadata / "tokenizer-compat"
+    else:
+        metadata = model_snapshot(spec, metadata_only=True)
+        tokenizer_path = metadata
+    resolved = metadata.name
+    if len(resolved) == 40 and all(c in "0123456789abcdef" for c in resolved):
+        revision = spec["revision"] = resolved
     for name in ("config.json", "chat_template.jinja", "tokenizer.json", "tokenizer_config.json"):
-        path = metadata / name
+        path = tokenizer_path / name if name != "config.json" else metadata / name
         if path.exists():
-            spec["metadata_files"][name] = {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            key = f"tokenizer-compat/{name}" if repo == QWEN4 and name != "config.json" else name
+            spec["metadata_files"][key] = {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                                             "bytes": path.stat().st_size}
     if backend in ("bf16", "nf4"):
         from ._reference.bf16 import BF16Backend
-        runtime_type = BF16Backend
+        runtime_type = Qwen4Backend if repo == QWEN4 else BF16Backend
         if repo == QWEN3:
             from ._reference.qwen3 import Qwen3Backend
             runtime_type = Qwen3Backend
@@ -176,15 +191,18 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
             runtime = SingleGGUFBackend(model_path, model_path, metadata, manifest, options=options)
             runtime.geometry["target"] = geometry
             weights = runtime.weights("target")
-    template = spec["metadata_files"].get("chat_template.jinja")
+    template_key = "tokenizer-compat/chat_template.jinja" if repo == QWEN4 else "chat_template.jinja"
+    template = spec["metadata_files"].get(template_key)
     if template is None:
         import json
-        text = json.loads((metadata / "tokenizer_config.json").read_text())["chat_template"]
+        text = json.loads((tokenizer_path / "tokenizer_config.json").read_text(encoding="utf-8"))["chat_template"]
         template = {"sha256": hashlib.sha256(text.encode()).hexdigest()}
     identity = ModelIdentity(repo, revision, runtime.name, weights, revision,
                              template["sha256"], runtime.state_abi)
+    if repo == QWEN4:
+        runtime.tokenizer_path = tokenizer_path
     model = Model(identity, runtime, role="target")
-    if revision == MODEL_REVISIONS[repo]:
+    if repo != QWEN4 and revision == MODEL_REVISIONS[repo]:
         from ._combine_activation import for_model
 
         model._embedding_cache = for_model(runtime, identity, model_path)

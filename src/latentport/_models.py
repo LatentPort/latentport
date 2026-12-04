@@ -4,6 +4,8 @@ from .context import NATIVE_POSITIONS, PINNED_REVISION
 DEFAULT_MODEL = "Qwen/Qwen3.8-27B"
 FLASH_NEXT = "Qwen/Qwen3.8-Flash-Next"
 FLASH_ABI = "qwen4-exp.complete-indexed-text.v1"
+QWEN4 = "Qwen/Qwen4-35B-A3B"
+QWEN4_ABI = "qwen4-moe.complete-indexed-text.v1"
 QWEN36 = "Qwen/Qwen3.6-35B-A3B"
 QWEN3 = "Qwen/Qwen3-14B"
 QWEN3_ABI = "qwen3.complete-attention-text.v1"
@@ -16,6 +18,7 @@ def feature_layers(repo):
 
 
 MODEL_REVISIONS = {
+    QWEN4: "849378c8db0d4537b7c6731738147378729d8920",
     QWEN36: "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
     QWEN3: "40c069824f4251a91eefaf281ebe4c544efd3e18",
     GEMMA: "842da3794eaa0b77d5f08bae87a17459d91ff475",
@@ -27,11 +30,19 @@ MODEL_REVISIONS = {
 
 
 def native_positions(repo):
+    if repo == QWEN4:
+        return 1048576
     return 40960 if repo == QWEN3 else NATIVE_POSITIONS
 
 
 def model_geometry(repo):
     from ._reference.native import _geometry
+    if repo == QWEN4:
+        return dict(types=(["linear_attention"] * 3 + ["full_attention"]) * 10,
+                    hidden=2048, kv_heads=2, head_dim=256, recurrent_heads=32,
+                    recurrent_k=128, recurrent_v=128, conv_channels=8192, conv_width=4,
+                    index_width=128, index_group=4, index_tail_width=256,
+                    ple_layer=1, ple_channels=8192, ple_width=9, ngram_width=2)
     if repo == QWEN36:
         return _geometry("target") | {
             "types": (["linear_attention"] * 3 + ["full_attention"]) * 10,
