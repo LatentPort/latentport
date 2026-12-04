@@ -54,6 +54,15 @@ full resolved dependency list for each image; this file is not a transitive lock
 When changing the package version, update the versioned image tags and Docker
 wheel filename at the same time. Public publish workflows are deliberately manual.
 
+## LPCompact release qualification
+
+A model release requires BF16, NF4 and GGUF compaction through the standard
+`lp.load_model()` and `State.compact()` APIs. Run prefill, compaction at the
+normal activation threshold, snapshot save and restore, and continuation on
+each backend. Evaluate the same tasks before and after compaction and record
+the physical KV counts and exact checkpoint identities. Pin and qualify every
+GGUF quantization listed in the model card.
+
 ## Add a bridge
 
 Publish one directional pair per Hub repository. Its `latentport.json` uses schema `latentport.bridge-bundle.v2`. For the supported `qwen-hybrid-mixed-v1` architecture, the bundle provides the endpoint geometry, architecture settings, calibration, component weights, trained thinking-mode order and GGUF bridge. Record each artifact's byte size and SHA-256. A new 4B or 9B pair using this graph can be selected by repository and commit without changing the runtime default.

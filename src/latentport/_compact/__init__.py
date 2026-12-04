@@ -4,7 +4,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from ..errors import CapabilityError
-from .._models import MODEL_REVISIONS, QWEN4, QWEN4_ABI, FLASH_NEXT, FLASH_ABI, GEMMA, GEMMA_ABI, QWEN3, QWEN3_ABI, model_geometry
+from .._models import MODEL_REVISIONS, QWEN4, QWEN4_ABI, QWEN4_GGUF_ABI, FLASH_NEXT, FLASH_ABI, GEMMA, GEMMA_ABI, QWEN3, QWEN3_ABI, model_geometry
 from ..identity import CompactionInfo
 from .._positions import physical_length
 from .policy import budget, choose, MIN_CONTEXT
@@ -26,11 +26,13 @@ def compact(state, *, ratio=8, force=False, allow_unqualified=False):
         raise CapabilityError("LPCompact requires the trained base revision")
     from .compatibility import require_weights
     require_weights(state.identity, allow_unqualified=allow_unqualified)
+    if repo == QWEN4 and state.identity.state_abi == QWEN4_GGUF_ABI and state.identity.backend == "gguf":
+        return _compact_qwen4_gguf(state, ratio, force)
     is_flash = repo == FLASH_NEXT
     if is_flash and (state.identity.state_abi != FLASH_ABI or state.identity.backend != "bf16"):
         raise CapabilityError("Flash-Next requires its complete BF16 indexed state")
-    if repo == QWEN4 and (state.identity.state_abi != QWEN4_ABI or state.identity.backend != "bf16"):
-        raise CapabilityError("Qwen4 requires its complete BF16 indexed state")
+    if repo == QWEN4 and (state.identity.state_abi != QWEN4_ABI or state.identity.backend not in ("bf16", "nf4")):
+        raise CapabilityError("Qwen4 requires its complete indexed state")
     if repo == QWEN3 and (state.identity.state_abi != QWEN3_ABI or state.identity.backend != "bf16"):
         raise CapabilityError("Qwen3 requires its complete BF16 attention state")
     if repo == GEMMA and (state.identity.state_abi != GEMMA_ABI or state.identity.backend != "bf16"):
@@ -85,6 +87,50 @@ def compact(state, *, ratio=8, force=False, allow_unqualified=False):
     embeddings = state._input_embeddings()
     if embeddings is not None:
         out[INPUT_EMBEDDINGS] = embeddings
+    return replace(state, _components=out, _snapshot=None, _disk_index=None,
+                   state_id=uuid4().hex, parent_id=state.state_id, shares_storage=True,
+                   origin="compaction", compaction=info)
+
+
+def _compact_qwen4_gguf(state, ratio, force):
+    import numpy as np
+    import torch
+    from .._native.qwen4_state import KV_LAYERS, SequenceArchive
+    from ..flash_next import _blocks
+    from ..state import INPUT_EMBEDDINGS
+    from .weights import score
+
+    values = state._read_tensors(device="cpu")
+    archive = SequenceArchive(values["sequence"].numpy())
+    positions = archive.positions
+    if (("P" in values and not np.array_equal(values["P"].numpy(), positions))
+            or len(positions) != state.physical_kv_length or positions.max() != state.clock - 1):
+        raise StateError("Qwen4 GGUF positions differ from the saved sequence")
+    physical = len(positions)
+    target = budget(physical, ratio)
+    if (not force and physical < MIN_CONTEXT) or target == physical:
+        return state
+
+    started = perf_counter()
+    order = positions.argsort()
+    features = {}
+    for layer in (3, 15, 31):
+        rows = archive.attention.values[KV_LAYERS.index(layer)].values()
+        features[f"V.{layer}"] = torch.from_numpy(rows[order].reshape(physical, 2, 256)).transpose(0, 1).unsqueeze(0)
+    protected = 1024 + physical % 4
+    with torch.inference_mode():
+        selected = _blocks(torch.tensor(score(features, QWEN4)), max(target, protected)).numpy()
+    indices = order[selected]
+    raw = torch.from_numpy(archive.compact(indices))
+    out = {**values, "sequence": raw, "P": torch.from_numpy(positions[indices].astype(np.int64))}
+    embeddings = state._input_embeddings()
+    if embeddings is not None:
+        out[INPUT_EMBEDDINGS] = embeddings
+    retained = len(indices)
+    kv_bytes = sum(rows.data.nbytes for rows in (*archive.attention.keys, *archive.attention.values))
+    info = CompactionInfo("LPCompact", "0.1", ratio, physical, retained, state.clock, kv_bytes,
+                          kv_bytes // physical * retained, perf_counter() - started,
+                          max(0, retained - protected), retained <= protected)
     return replace(state, _components=out, _snapshot=None, _disk_index=None,
                    state_id=uuid4().hex, parent_id=state.state_id, shares_storage=True,
                    origin="compaction", compaction=info)

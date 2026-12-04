@@ -9,7 +9,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from .engine import Library, library_path
-from .._models import FLASH_NEXT, GEMMA, QWEN3, QWEN4, model_geometry
+from .._models import FLASH_NEXT, GEMMA, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
 from .._tokens import token_ids
 from ..context import execution_weights
 from ..errors import CapabilityError, CompatibilityError, StateError
@@ -18,7 +18,7 @@ from ..state import State
 
 STATE_ABI = "llama.cpp.b19cbe9.sequence.v1"
 FLASH_STATE_ABI = "llama.cpp.b12503.sequence.v1"
-QWEN4_STATE_ABI = "llama.cpp.b12977.qwen4.sequence.v1"
+QWEN4_STATE_ABI = QWEN4_GGUF_ABI
 STOCK_RUNTIMES = {
     FLASH_NEXT: ("Flash-Next", "b12503", b"4577932fa", FLASH_STATE_ABI),
     QWEN4: ("Qwen4", "b12977", b"1579b0254", QWEN4_STATE_ABI),
@@ -162,6 +162,7 @@ class SequenceBackend:
         self.metadata, self.spec = metadata, spec
         self.options, self.context = options, context
         repo = spec["repo_id"]
+        self.indexed_qwen4 = repo == QWEN4
         self.array_only = repo in STOCK_RUNTIMES
         if self.array_only:
             self.state_abi = STOCK_RUNTIMES[repo][3]
@@ -266,11 +267,25 @@ class SequenceBackend:
             import numpy as data
         else:
             import torch as data
-        self.check_capacity(clock, clock)
-        if (values.keys() != {"sequence", "logits"} or values["sequence"].dtype != data.uint8
+        names = {"sequence", "logits"}
+        if self.indexed_qwen4 and "P" in values:
+            names.add("P")
+        if (values.keys() != names or values["sequence"].dtype != data.uint8
                 or values["sequence"].ndim != 1 or not values["sequence"].shape[0]
                 or values["logits"].dtype != data.float32 or values["logits"].shape != (1, self.vocabulary)):
             raise StateError("Invalid GGUF sequence snapshot")
+        physical = clock
+        if self.indexed_qwen4:
+            from .qwen4_state import SequenceArchive
+            archive = SequenceArchive(values["sequence"])
+            if "P" in values:
+                pos = values["P"]
+                if pos.dtype != data.int64 or not data.array_equal(archive.positions, pos):
+                    raise StateError("Qwen4 GGUF positions differ from sequence data")
+                physical = len(pos)
+            if len(archive.positions) != physical or archive.positions.max() != clock - 1:
+                raise StateError("Qwen4 GGUF state coordinates differ from its sequence data")
+        self.check_capacity(clock, physical)
 
     def capture(self, identity, ids):
         self.check_capacity(0, 0, len(ids))
@@ -279,7 +294,6 @@ class SequenceBackend:
             return handle.values()
 
     def advance(self, identity, values, clock, ids):
-        self.check_capacity(clock, clock, len(ids))
         with Sequence(self, identity, values, clock) as handle:
             handle.append(ids)
             return handle.values()
@@ -322,6 +336,7 @@ class Sequence:
     def __init__(self, backend, identity, values=None, clock=0, *, parent=None):
         self.backend, self.identity = backend, identity
         self.clock, self.parent_id = clock, parent
+        self._physical = len(values["P"]) if values is not None and "P" in values else clock
         self.logits, self.context = None, None
         self.failed = False
         lib = backend.lib
@@ -362,7 +377,7 @@ class Sequence:
 
     @property
     def physical(self):
-        return self.clock
+        return self._physical
 
     @property
     def closed(self):
@@ -378,20 +393,21 @@ class Sequence:
         with backend.lock:
             if self.closed or self.failed:
                 raise StateError("The GGUF sequence is closed or failed")
-            backend.check_capacity(self.clock, self.clock, len(ids))
+            backend.check_capacity(self.clock, self.physical, len(ids))
             try:
                 for start in range(0, len(ids), size):
                     group = ids[start : start + size]
                     tokens = (I * len(group))(*group)
-                    positions = (I * len(group))(*range(self.clock, self.clock + len(group)))
+                    positions = None if backend.indexed_qwen4 else (I * len(group))(*range(self.clock, self.clock + len(group)))
                     last = (ct.c_int8 * len(group))()
                     last[-1] = 1
-                    batch = Batch(len(group), ct.addressof(tokens), None, ct.addressof(positions),
+                    batch = Batch(len(group), ct.addressof(tokens), None, ct.addressof(positions) if positions else None,
                                   None, None, ct.addressof(last))
                     status = lib.llama_decode(self.context, batch)
                     if status:
                         raise StateError(f"Native GGUF decode failed with status {status}")
                     self.clock += len(group)
+                    self._physical += len(group)
                 scores = lib.llama_get_logits_ith(self.context, -1)
                 if not scores:
                     raise StateError("Native GGUF decode returned no next-token logits")
@@ -422,7 +438,15 @@ class Sequence:
                 address, logits = data.data_ptr(), self.logits.clone()
             if not size or lib.llama_state_seq_get_data(self.context, address, size, 0) != size:
                 raise StateError("llama.cpp could not serialize the full sequence")
-            return {"sequence": data, "logits": logits}
+            values = {"sequence": data, "logits": logits}
+            if self.backend.indexed_qwen4:
+                import numpy as np
+                from .qwen4_state import SequenceArchive
+                positions = SequenceArchive(data).positions
+                if len(positions) != self.physical or positions.max() != self.clock - 1:
+                    raise StateError("Qwen4 GGUF cache occupancy differs from the continuation clock")
+                values["P"] = positions.astype(np.int64)
+            return values
 
     def snapshot(self, *, release=False):
         state = State(self.identity, self.clock, "context_ready", "gguf_live_boundary",

@@ -153,19 +153,20 @@ class FlashSequence:
     def __init__(self, backend, identity, values=None, clock=0, parent=None, *, decoding=False):
         self.backend, self.identity = backend, identity
         self.clock, self.parent_id, self.decoding = clock, parent, decoding
+        self._physical = len(values["P"]) if values is not None and "P" in values else clock
         self.logits = values["logits"].clone() if values is not None else None
         self.handle = backend._rpc("sequence", identity, _arrays(values), clock)
 
     @property
     def physical(self):
-        return self.clock
+        return self._physical
 
     def append(self, ids):
         import torch
 
         if self.handle is None:
             raise StateError("The Flash-Next sequence is closed")
-        self.clock, scores = self.backend._rpc("append", self.handle, tuple(ids))
+        self.clock, self._physical, scores = self.backend._rpc("append", self.handle, tuple(ids))
         self.logits = torch.from_numpy(scores)
         return self.logits
 
@@ -217,7 +218,7 @@ def _serve():
                     handle, ids = arguments
                     sequence = handles[handle]
                     scores = sequence.append(ids)
-                    result = (sequence.clock, scores)
+                    result = (sequence.clock, sequence.physical, scores)
                 elif operation == "values":
                     result = handles[arguments[0]].values()
                 elif operation == "close_sequence":

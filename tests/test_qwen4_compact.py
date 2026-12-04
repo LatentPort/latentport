@@ -1,5 +1,6 @@
 """Qwen4 compaction preserves native index group alignment across a fork."""
 import sys
+import struct
 from types import SimpleNamespace
 
 import pytest
@@ -8,20 +9,18 @@ torch = pytest.importorskip("torch")
 
 from latentport import ModelIdentity, State
 from latentport._compact import weights
-from latentport._models import MODEL_REVISIONS, QWEN4, QWEN4_ABI
+from latentport._models import MODEL_REVISIONS, QWEN4, QWEN4_ABI, QWEN4_GGUF_ABI
 from latentport.context import ContextOptions
 from latentport.errors import CompatibilityError, StateError
 from latentport.single import load_model
 
 
-def test_qwen4_gguf_requires_native_positions():
+def test_qwen4_gguf_rejects_unqualified_extended_positions():
     with pytest.raises(CompatibilityError, match="native text positions"):
         load_model(QWEN4, backend="gguf", position_policy="yarn4")
 
 
 def test_qwen4_gguf_default_loader(monkeypatch, tmp_path):
-    from latentport._native.sequence import QWEN4_STATE_ABI
-
     tokenizer = tmp_path / "tokenizer-compat"
     tokenizer.mkdir()
     (tokenizer / "chat_template.jinja").write_text("test", encoding="utf-8")
@@ -31,11 +30,53 @@ def test_qwen4_gguf_default_loader(monkeypatch, tmp_path):
     monkeypatch.setattr("latentport._dependencies.require_backend", lambda *args, **kwargs: None)
 
     model = load_model(QWEN4, backend="gguf", model_path=path)
-    assert model.identity.state_abi == QWEN4_STATE_ABI
+    assert model.identity.state_abi == QWEN4_GGUF_ABI
     assert model.backend.metadata == tokenizer
     assert model.backend.context.logical_limit == 1_048_576
-    assert model.backend.options.context_size == 8192
+    assert model.backend.options.context_size == 66_560
     assert model._embedding_cache is not None
+
+
+@pytest.mark.parametrize("transposed", [False, True])
+def test_qwen4_gguf_sequence_compacts_mirrored_rows(monkeypatch, transposed):
+    import numpy as np
+    from latentport._native.qwen4_state import KV_LAYERS, SEQUENCE_HEADER, SequenceArchive
+
+    count = 1033
+    positions = np.arange(count, dtype="<i4")
+    cells = np.zeros((count, 6), dtype="<i4")
+    cells[:, 0], cells[:, 1] = positions, 1
+    recurrent = b"recurrent-and-ple"
+
+    def cache(width, values):
+        payload = [struct.pack("<II", 1, count), cells.tobytes(),
+                   struct.pack("<IIII", int(transposed), len(KV_LAYERS), 0, 0)]
+        keys = np.broadcast_to(positions[:, None], (count, width)).astype("<f2")
+        payload.extend([struct.pack("<iQ", 1, 2 * width), keys.tobytes()] * len(KV_LAYERS))
+        if values:
+            header = struct.pack("<iII", 1, 2, width) if transposed else struct.pack("<iQ", 1, 2 * width)
+            payload.extend([header, (keys.T if transposed else keys).tobytes()] * len(KV_LAYERS))
+        return b"".join(payload)
+
+    raw = bytearray(SEQUENCE_HEADER + cache(512, True) + recurrent + cache(256, False))
+    from latentport.state import INPUT_EMBEDDINGS
+    embeddings = torch.ones(count, 2)
+    components = {"sequence": torch.frombuffer(raw, dtype=torch.uint8), "logits": torch.zeros(1, 4),
+                  INPUT_EMBEDDINGS: embeddings}
+    rev = MODEL_REVISIONS[QWEN4]
+    state = State(ModelIdentity(QWEN4, rev, "gguf", rev, rev, "template", QWEN4_GGUF_ABI),
+                  count, "context_ready", "test", _components=components)
+    monkeypatch.setattr("latentport._compact.compatibility.require_weights", lambda *a, **kw: None)
+    monkeypatch.setattr(weights, "score", lambda *_: list(range(count)))
+    child = state.compact(force=True)
+    assert child.clock == count and child.physical_kv_length == 1025
+    tensors = child._read_tensors()
+    compacted = SequenceArchive(tensors["sequence"].numpy())
+    assert child._input_embeddings() is embeddings
+    assert compacted.recurrent.tobytes() == recurrent
+    assert np.array_equal(compacted.positions, tensors["P"].numpy())
+    assert np.array_equal(compacted.attention.values[0].values()[:, 0], compacted.positions)
+    assert compacted.positions[-1] == count - 1
 
 
 def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
@@ -43,9 +84,9 @@ def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
         name = "bf16"
         state_abi = QWEN4_ABI
 
-        def __init__(self, paths, specs, *, options, **kwargs):
+        def __init__(self, paths, specs, *, options, precision, **kwargs):
             self.options = options
-            self.name = kwargs["precision"]
+            self.name = precision
 
     tokenizer = tmp_path / "tokenizer-compat"
     tokenizer.mkdir()
@@ -86,13 +127,15 @@ def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
     assert extended.identity.weights.startswith("bf16-sha256:fixture:execution:")
     assert extended.identity != model.identity
 
-    nf4 = load_model(QWEN4, backend="nf4", model_path=tmp_path)
-    assert nf4.identity.backend == "nf4"
-    assert nf4.identity != model.identity
+    nf4 = load_model(QWEN4, model_path=tmp_path, backend="nf4", max_logical_positions=8_002_048)
+    assert nf4.backend.options == extended_options
+    assert nf4.identity.state_abi == QWEN4_ABI
     assert nf4._embedding_cache is not None
+    assert nf4.identity.weights.startswith("nf4-sha256:fixture:execution:")
 
 
-def test_qwen4_keeps_whole_indexer_blocks_and_partial_tail(monkeypatch, tmp_path):
+@pytest.mark.parametrize("backend", ["bf16", "nf4"])
+def test_qwen4_keeps_whole_indexer_blocks_and_partial_tail(monkeypatch, tmp_path, backend):
     n = 8193
     bf = torch.bfloat16
     geo = dict(types=["linear_attention", "full_attention"], hidden=2, kv_heads=1, head_dim=2,
@@ -108,7 +151,7 @@ def test_qwen4_keeps_whole_indexer_blocks_and_partial_tail(monkeypatch, tmp_path
               "T.1": torch.ones(1, 4, 4, dtype=bf), "PLE": torch.zeros(1, 2, 9, dtype=bf),
               "NGRAM": torch.zeros(1, 2, dtype=torch.long)}
     rev = MODEL_REVISIONS[QWEN4]
-    state = State(ModelIdentity(QWEN4, rev, "bf16", rev, rev, "template", QWEN4_ABI), n,
+    state = State(ModelIdentity(QWEN4, rev, backend, rev, rev, "template", QWEN4_ABI), n,
                   "context_ready", "test", _components=values)
     child = State.load(state.compact(force=True).save(tmp_path / "partial"))
     assert child.clock == n and child.physical_kv_length == 1025

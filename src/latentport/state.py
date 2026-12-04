@@ -94,6 +94,10 @@ class State:
         if len(lengths)>1:
             raise StateError("Attention tensors disagree on physical occupancy")
         physical = next(iter(lengths), self.clock)
+        if not lengths and "P" in shapes:
+            from ._models import QWEN4_GGUF_ABI
+            if self.identity.state_abi == QWEN4_GGUF_ABI and len(shapes["P"]) == 1:
+                physical = shapes["P"][0]
         if "P" in shapes:
             if shapes["P"] != (physical,):
                 raise StateError("Sparse positions disagree with attention occupancy")

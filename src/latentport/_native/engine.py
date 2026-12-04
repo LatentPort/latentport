@@ -16,7 +16,7 @@ from time import perf_counter
 from ..errors import CapabilityError, CompatibilityError, StateError
 from .._reference.native import _geometry, validate_components
 from .._positions import physical_length
-from ..context import ContextOptions
+from ..context import ContextOptions, Qwen4ContextOptions
 from .._tokens import token_ids
 
 
@@ -52,6 +52,13 @@ class NativeOptions:
     @property
     def logical_limit(self):
         return self.context_options.logical_limit
+
+
+@dataclass(frozen=True)
+class Qwen4NativeOptions(NativeOptions):
+    @property
+    def context_options(self):
+        return Qwen4ContextOptions(self.position_policy, self.physical_limit, self.max_logical_positions)
 
 
 def library_path(explicit=None):

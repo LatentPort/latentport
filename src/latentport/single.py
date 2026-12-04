@@ -1,6 +1,6 @@
 """Load a model independently of any translator, using the existing Model API."""
 import hashlib
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from .errors import CompatibilityError
@@ -167,23 +167,25 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         weights = execution_weights(backend+"-sha256:"+_weight_fingerprint(model_path), context, quantization=quantization)
     elif backend == "gguf":
         from .gguf import GGUFBackend
-        from ._native.engine import Engine, NativeOptions, library_path
+        from ._native.engine import Engine, NativeOptions, Qwen4NativeOptions, library_path
         if model_path is None:
             raise ValueError("GGUF execution requires model_path")
         default_size = context.physical_limit
         if context.position_policy != "yarn4":
             default_size = min(66560, default_size)
-            if separate_decoder and max_kv_positions is None:
+            if separate_decoder and repo != QWEN4 and max_kv_positions is None:
                 default_size = min(8192, default_size)
-        # Standalone Qwen4 sequences enforce their own checkpoint position policy.
-        physical_limit = min(context.physical_limit, NATIVE_POSITIONS) if repo == QWEN4 else context.physical_limit
-        logical_limit = None if repo == QWEN4 else max_logical_positions
-        options = (replace(native_options, position_policy=context.position_policy, physical_limit=physical_limit,
-                           max_logical_positions=logical_limit)
-                   if native_options is not None else NativeOptions(
-                       context_size=default_size, mtp_drafts=0,
-                       position_policy=context.position_policy, physical_limit=physical_limit,
-                       max_logical_positions=logical_limit))
+        option_type = Qwen4NativeOptions if repo == QWEN4 else NativeOptions
+        if repo == QWEN4 and max_kv_positions is not None:
+            default_size = context.physical_limit
+        overrides = dict(position_policy=context.position_policy, physical_limit=context.physical_limit,
+                         max_logical_positions=max_logical_positions)
+        if native_options is None:
+            options = option_type(context_size=default_size, mtp_drafts=0, **overrides)
+        elif repo == QWEN4:
+            options = option_type(**(asdict(native_options) | overrides))
+        else:
+            options = replace(native_options, **overrides)
         if separate_decoder:
             if repo == FLASH_NEXT:
                 from ._native.flash_sequence import FlashSequenceBackend as SequenceBackend
