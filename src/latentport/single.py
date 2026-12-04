@@ -6,7 +6,14 @@ from pathlib import Path
 from .errors import CompatibilityError
 from .identity import ModelIdentity
 from .model import Model
-from .context import ContextOptions, CheckpointRotaryContext, PINNED_REVISION, execution_weights
+from .context import (
+    NATIVE_POSITIONS,
+    PINNED_REVISION,
+    CheckpointRotaryContext,
+    ContextOptions,
+    Qwen4ContextOptions,
+    execution_weights,
+)
 from ._models import (
     DEFAULT_MODEL,
     FLASH_NEXT,
@@ -47,8 +54,8 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
                max_logical_positions: int | None = None) -> Model:
     """Load a standalone checkpoint using its pinned revision by default.
 
-    ``max_kv_positions`` bounds physical attention memory. ``yarn4`` extends
-    logical positions to 1,048,576 without increasing that physical capacity.
+    ``max_kv_positions`` bounds physical attention memory. Qwen4 defaults to
+    its native range of 1,048,576 for both physical and logical positions.
     Set ``max_logical_positions`` to select the logical context length before ingestion.
     ``State.compact`` retains the same position policy throughout a lineage.
     """
@@ -66,8 +73,9 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
     if repo not in MODEL_REVISIONS:
         raise CompatibilityError(f"Unsupported standalone model: {repo}")
     policy = position_policy if position_policy is not None else getattr(native_options, "position_policy", "default")
-    capacity = max_kv_positions if max_kv_positions is not None else getattr(native_options, "physical_limit", 262144)
     native_limit = native_positions(repo)
+    default_capacity = native_limit if repo == QWEN4 else NATIVE_POSITIONS
+    capacity = max_kv_positions if max_kv_positions is not None else getattr(native_options, "physical_limit", default_capacity)
     separate_decoder = repo in (QWEN4, QWEN3, GEMMA, FLASH_NEXT)
     if max_logical_positions is None:
         max_logical_positions = getattr(native_options, "max_logical_positions", None)
@@ -82,7 +90,10 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         raise CompatibilityError("This GGUF model requires native text positions")
     if backend == "gguf" and policy not in ("default", "yarn4"):
         raise CompatibilityError("The GGUF backend supports native or static YaRN4 positions")
-    context_type = CheckpointRotaryContext if separate_decoder and policy != "default" else ContextOptions
+    if repo == QWEN4:
+        context_type = Qwen4ContextOptions
+    else:
+        context_type = CheckpointRotaryContext if separate_decoder and policy != "default" else ContextOptions
     context = context_type(policy, capacity, max_logical_positions, native_limit)
     if repo == QWEN3:
         context = replace(context, physical_limit=min(capacity, native_limit))

@@ -278,3 +278,8 @@ Load `Qwen/Qwen3.6-35B-A3B` with the BF16, NF4, or GGUF backend and call `state.
 ## Qwen4-35B-A3B
 
 Install `latentport[qwen4]` in a CUDA PyTorch environment, then use `lp.load_model("Qwen/Qwen4-35B-A3B", backend="bf16")` and `state.compact()`. Normal activation starts at 65,536 physical positions. Compaction keeps whole four-token sparse-attention blocks and the unfinished tail while preserving logical positions. The [model card](https://huggingface.co/latentport/LPCompact-Qwen4-35B-A3B) reports the 64K and 128K evaluations.
+
+The runtime defaults to 1,048,576 logical positions and allows up to 1,048,576
+retained KV positions. Use `session.append()` and `session.compact()` to keep
+KV occupancy within your memory budget as the same session approaches the
+logical limit. Input, formatting and generated tokens all count toward it.

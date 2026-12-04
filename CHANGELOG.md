@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.15
+
+- Default Qwen4-35B-A3B to its native 1,048,576-position logical context and KV capacity. Snapshots saved with the previous default remain compatible.
+
 ## 0.4.14
 
 - Add BF16 text LPCompact for Qwen4-35B-A3B through the standard model and state APIs. Preserve QSA blocks, the unfinished index tail, recurrent state, and original positions.
