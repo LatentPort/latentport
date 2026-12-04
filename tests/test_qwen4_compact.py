@@ -1,4 +1,7 @@
 """Qwen4 compaction preserves native index group alignment across a fork."""
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -6,17 +9,61 @@ torch = pytest.importorskip("torch")
 from latentport import ModelIdentity, State
 from latentport._compact import weights
 from latentport._models import MODEL_REVISIONS, QWEN4, QWEN4_ABI
-from latentport.errors import CompatibilityError
+from latentport.context import ContextOptions
+from latentport.errors import CompatibilityError, StateError
 from latentport.single import load_model
 
 
-def test_qwen4_rejects_non_native_positions_and_quantized_backends():
-    with pytest.raises(CompatibilityError, match="native position policy"):
-        load_model(QWEN4, position_policy="yarn4")
-    with pytest.raises(CompatibilityError, match="native position policy"):
-        load_model(QWEN4, max_logical_positions=1048577)
+def test_qwen4_rejects_quantized_backends():
     with pytest.raises(CompatibilityError, match="BF16"):
         load_model(QWEN4, backend="nf4")
+
+
+def test_qwen4_standard_loader_uses_native_kv_capacity(monkeypatch, tmp_path):
+    class Backend:
+        name = "bf16"
+        state_abi = QWEN4_ABI
+
+        def __init__(self, paths, specs, *, options, **kwargs):
+            self.options = options
+
+    tokenizer = tmp_path / "tokenizer-compat"
+    tokenizer.mkdir()
+    (tokenizer / "chat_template.jinja").write_text("test", encoding="utf-8")
+    monkeypatch.setattr("latentport.hub._snapshot", lambda *args, **kwargs: tmp_path)
+    monkeypatch.setattr("latentport.single._weight_fingerprint", lambda _: "fixture")
+    monkeypatch.setattr("latentport._dependencies.require_backend", lambda *args, **kwargs: None)
+    monkeypatch.setitem(sys.modules, "latentport._reference.qwen4", SimpleNamespace(Qwen4Backend=Backend))
+
+    model = load_model(QWEN4, model_path=tmp_path)
+    options = model.backend.options
+    assert options.logical_limit == options.physical_limit == 1_048_576
+    options.check(262_144, 262_144, 4)
+    options.check(1_048_575, 1_048_575, 1)
+    with pytest.raises(StateError, match="Logical position limit"):
+        options.check(1_048_576, 131_072, 1)
+
+    legacy = load_model(QWEN4, model_path=tmp_path, max_kv_positions=262_144)
+    assert model.identity == legacy.identity
+    assert model.identity.weights == "bf16-sha256:fixture"
+    with pytest.raises(StateError, match="Physical attention limit"):
+        legacy.backend.options.check(262_144, 262_144, 4)
+    with pytest.raises(ValueError, match="32..1048576"):
+        load_model(QWEN4, max_kv_positions=1_048_577)
+    with pytest.raises(ValueError, match="32..262144"):
+        ContextOptions(physical_limit=262_145)
+
+    extended = load_model(QWEN4, model_path=tmp_path, max_logical_positions=8_002_048)
+    extended_options = extended.backend.options
+    assert extended_options.position_policy == "yarn"
+    assert extended_options.physical_limit == 1_048_576
+    assert extended_options.logical_limit == 8_002_048
+    assert extended_options.yarn_factor == 8_002_048 / 1_048_576
+    extended_options.check(1_048_576, 224_000, 1)
+    with pytest.raises(StateError, match="Logical position limit"):
+        extended_options.check(8_002_048, 224_000, 1)
+    assert extended.identity.weights.startswith("bf16-sha256:fixture:execution:")
+    assert extended.identity != model.identity
 
 
 def test_qwen4_keeps_whole_indexer_blocks_and_partial_tail(monkeypatch, tmp_path):

@@ -1,5 +1,5 @@
 """Frozen standalone base revisions and their complete-state geometries."""
-from .context import NATIVE_POSITIONS, PINNED_REVISION
+from .context import NATIVE_POSITIONS, PINNED_REVISION, QWEN4_NATIVE_POSITIONS
 
 DEFAULT_MODEL = "Qwen/Qwen3.8-27B"
 FLASH_NEXT = "Qwen/Qwen3.8-Flash-Next"
@@ -31,7 +31,7 @@ MODEL_REVISIONS = {
 
 def native_positions(repo):
     if repo == QWEN4:
-        return 1048576
+        return QWEN4_NATIVE_POSITIONS
     return 40960 if repo == QWEN3 else NATIVE_POSITIONS
 
 

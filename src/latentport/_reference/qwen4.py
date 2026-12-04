@@ -18,10 +18,11 @@ from . import cache_abi
 from .flash_weights import ShardedEmbedding, Store, StreamExperts
 from .live import LiveCache, LiveDecode
 from .native import KERNEL_LOCK
+from .rotary import configure_global_yarn
 
 Qwen4MoeTextRotaryEmbedding = qwen.Qwen4MoeTextRotaryEmbedding
 
-def load_weights(snapshot):
+def load_weights(snapshot, *, options=None):
     free_gib = torch.cuda.mem_get_info()[0] / 2**30
     resident_layers = max(0, min(40, int((free_gib - 24) / 1.5)))
     config = AutoConfig.from_pretrained(snapshot, local_files_only=True).text_config
@@ -30,6 +31,7 @@ def load_weights(snapshot):
     with torch.device("meta"):
         model = Qwen4MoeForCausalLM(config)
     model.model.rotary_emb = Qwen4MoeTextRotaryEmbedding(config)
+    configure_global_yarn(model.model.rotary_emb, options)
     store = Store(snapshot)
 
     def source(key):
@@ -147,7 +149,7 @@ class Qwen4Backend(BF16Backend):
         with KERNEL_LOCK:
             if side not in self._models:
                 path = self._path(side)
-                model = load_weights(path)
+                model = load_weights(path, options=self.options)
                 model.generation_config.eos_token_id = json.loads((path / "generation_config.json").read_text())["eos_token_id"]
                 self._models[side] = model
             return self._models[side]

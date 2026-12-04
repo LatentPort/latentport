@@ -133,8 +133,8 @@ original positions, recurrent state, convolution endpoints and continuation cloc
 `append()` and `compact()` operate on any supported history length. To process
 positions beyond the checkpoint's native range, pass the desired
 `max_logical_positions` when loading the model. Choose a limit that includes
-any later questions and generated tokens. All six pinned models support
-static YaRN from the first token. `position_policy="yarn4"` selects four
+any later questions and generated tokens. The extended-position BF16
+backends use static YaRN from the first token. `position_policy="yarn4"` selects four
 times the checkpoint's native position range. Qwen3-14B has a native range
 of 40,960, so use `max_logical_positions=1048576` for that longer replay.
 Gemma scales its global rotary embeddings and preserves its sliding-window
@@ -278,3 +278,11 @@ Load `Qwen/Qwen3.6-35B-A3B` with the BF16, NF4, or GGUF backend and call `state.
 ## Qwen4-35B-A3B
 
 Install `latentport[qwen4]` in a CUDA PyTorch environment, then use `lp.load_model("Qwen/Qwen4-35B-A3B", backend="bf16")` and `state.compact()`. Normal activation starts at 65,536 physical positions. Compaction keeps whole four-token sparse-attention blocks and the unfinished tail while preserving logical positions. The [model card](https://huggingface.co/latentport/LPCompact-Qwen4-35B-A3B) reports the 64K and 128K evaluations.
+
+The runtime defaults to 1,048,576 logical positions and allows up to 1,048,576
+retained KV positions. Use `session.append()` and `session.compact()` to keep
+KV occupancy within your memory budget as the same session grows. To ingest
+longer histories, set `max_logical_positions` before ingestion. Include room
+for input, chat formatting and generated tokens. Start a new session with
+the selected position policy so the attention cache and sparse index use
+the same rotary coordinates from the first token.

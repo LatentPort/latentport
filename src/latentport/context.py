@@ -8,6 +8,7 @@ from pathlib import Path
 from .errors import CompatibilityError, StateError
 
 NATIVE_POSITIONS = 262144
+QWEN4_NATIVE_POSITIONS = 1048576
 PINNED_REVISION = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
 YARN4 = {"rope_type": "yarn", "factor": 4.0,
          "original_max_position_embeddings": NATIVE_POSITIONS, "rope_theta": 10000000,
@@ -41,8 +42,13 @@ class ContextOptions:
                 raise ValueError("Requested logical range exceeds the selected position policy")
         else:
             raise ValueError("Unknown position policy")
-        if type(self.physical_limit) is not int or not 32 <= self.physical_limit <= NATIVE_POSITIONS:
-            raise ValueError("physical_limit must be an integer in 32..262144")
+        maximum = self.max_physical_positions
+        if type(self.physical_limit) is not int or not 32 <= self.physical_limit <= maximum:
+            raise ValueError(f"physical_limit must be an integer in 32..{maximum}")
+
+    @property
+    def max_physical_positions(self):
+        return NATIVE_POSITIONS
 
     @property
     def logical_limit(self):
@@ -76,6 +82,29 @@ class ContextOptions:
 
     def yarn_parameters(self):
         return {**deepcopy(YARN4), "factor": self.yarn_factor}
+
+
+@dataclass(frozen=True, slots=True)
+class Qwen4ContextOptions(ContextOptions):
+    physical_limit: int = QWEN4_NATIVE_POSITIONS
+    native_positions: int = QWEN4_NATIVE_POSITIONS
+
+    @property
+    def max_physical_positions(self):
+        return QWEN4_NATIVE_POSITIONS
+
+    @property
+    def legacy(self):
+        # Qwen4's dynamic cache uses the same native RoPE at either capacity.
+        # Preserve the 0.4.14 identity so existing snapshots still load.
+        return (self.position_policy == "default"
+                and self.logical_limit == self.native_positions
+                and self.physical_limit in (NATIVE_POSITIONS, QWEN4_NATIVE_POSITIONS))
+
+    def record(self):
+        if self.position_policy == "default":
+            return ContextOptions.record(self)
+        return CheckpointRotaryContext.record(self)
 
 
 @dataclass(frozen=True, slots=True)
