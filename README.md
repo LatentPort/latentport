@@ -131,6 +131,7 @@ the selector to the snapshot. For combination, pass an LPCombine profile ID to
 | `google/gemma-4-31B-it` | [LPCompact-Gemma-4-31B-it](https://huggingface.co/latentport/LPCompact-Gemma-4-31B-it) | BF16, NF4, GGUF | [`latentport/LPCombine-Gemma-4-31B-it`](https://huggingface.co/latentport/LPCombine-Gemma-4-31B-it) | BF16, NF4, GGUF | BF16 |
 | `Qwen/Qwen3-14B` | [LPCompact-Qwen3-14B](https://huggingface.co/latentport/LPCompact-Qwen3-14B) | BF16, NF4, GGUF | [`latentport/LPCombine-Qwen3-14B`](https://huggingface.co/latentport/LPCombine-Qwen3-14B) | BF16, NF4, GGUF | BF16 |
 | `Qwen/Qwen3.6-35B-A3B` | [LPCompact-Qwen3.6-35B-A3B](https://huggingface.co/latentport/LPCompact-Qwen3.6-35B-A3B) | BF16, NF4, GGUF | — | — | — |
+| `Qwen/Qwen4-35B-A3B` | [LPCompact-Qwen4-35B-A3B](https://huggingface.co/latentport/LPCompact-Qwen4-35B-A3B) (BF16) | — | — |
 
 All LPCombine backends support replay from retained token IDs or from input
 embeddings captured in newer snapshots. The legacy cache-only column applies to

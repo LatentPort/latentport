@@ -5,9 +5,7 @@ import json
 from pathlib import Path
 
 import torch
-from transformers.models.qwen4_exp.modeling_qwen4_exp import Qwen4ExpTextRotaryEmbedding
 from torch import nn
-from transformers import AutoConfig, Qwen4ExpForCausalLM
 
 
 class Store:
@@ -101,6 +99,9 @@ class StreamExperts(nn.Module):
 
 
 def load_weights(snapshot, *, nf4=False):
+    from transformers import AutoConfig, Qwen4ExpForCausalLM
+    from transformers.models.qwen4_exp.modeling_qwen4_exp import Qwen4ExpTextRotaryEmbedding
+
     free_gib = torch.cuda.mem_get_info()[0] / 2**30
     resident_layers = max(0, min(48, int((free_gib - 40) / 4.7)))
     quantization = None

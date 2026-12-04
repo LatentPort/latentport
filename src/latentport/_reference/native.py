@@ -36,6 +36,8 @@ def validate_components(values: Mapping[str, Any], clock: int, side: str, *, fin
     if indexed:
         expected.update(f"I.{i}" for i, kind in enumerate(geo["types"]) if kind == "full_attention")
         expected.update(("PLE", "NGRAM"))
+        if "index_group" in geo:
+            expected.update(f"T.{i}" for i, kind in enumerate(geo["types"]) if kind == "full_attention")
     if set(values) != expected or clock < 1:
         raise StateError(f"{side} state needs exactly {len(expected)} complete fields and a positive clock")
     shapes = {"H": (1, 1, geo["hidden"]),
@@ -50,6 +52,10 @@ def validate_components(values: Mapping[str, Any], clock: int, side: str, *, fin
     if indexed:
         shapes.update(I=(1, physical, geo["index_width"]), PLE=(1, geo["ple_channels"], geo["ple_width"]),
                       NGRAM=(1, geo["ngram_width"]))
+    if "index_group" in geo:
+        group = geo["index_group"]
+        shapes.update(I=(1, (physical+group-1)//group, geo["index_width"]),
+                      T=(1, group, geo["index_tail_width"]))
     finite_checks = []
     for name, value in values.items():
         if name == "P":

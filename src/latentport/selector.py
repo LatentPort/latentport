@@ -62,7 +62,7 @@ def get_selector_spec(
         artifact_revision=config["revision"],
         feature_layers=feature_layers(base_model),
         minimum_rows=config.get("minimum_physical_positions", MIN_CONTEXT),
-        granularity=config.get("block_size", 4 if base_model == FLASH_NEXT else 1),
+        granularity=config.get("block_size", geometry.get("index_group", 4 if base_model == FLASH_NEXT else 1)),
         feature_width=config["feature_dimension"],
         attention_layers=tuple(
             index
