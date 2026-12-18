@@ -41,7 +41,7 @@ Short histories are unchanged by default. Normal activation starts at 65,536 phy
 
 ## Evaluation
 
-We compared full and compacted BF16 memory on eight probes for each of eight independent histories per length. A response counts as correct when every greedy token matches the expected answer, including the end-of-turn token. The rapid evaluation uses a fixed subset of the original held-out evaluation seeds. Each of four task families has one familiar-format and one held-out-format history at each length. The final column counts answers solved by both models among those solved with full memory.
+We compared full and compacted BF16 memory using Transformers 5.17.0 on eight probes for each of eight independent histories per length. A response counts as correct when every greedy token matches the expected answer, including the end-of-turn token. The rapid evaluation uses a fixed subset of the original held-out evaluation seeds. Each of four task families has one familiar-format and one held-out-format history at each length. The final column counts answers solved by both models among those solved with full memory.
 
 | History tokens | Full memory | 8× compaction | Full-memory answers retained |
 | ---: | ---: | ---: | ---: |
@@ -54,6 +54,14 @@ We compared full and compacted BF16 memory on eight probes for each of eight ind
 | Latest decision | 32/32 | 32/32 | 0 | 0 |
 | Structured record lookup | 32/32 | 32/32 | 0 | 0 |
 | Two-hop document lookup | 20/32 | 22/32 | 2 | 4 |
+
+On a separate 65,537-token history, we asked one question per task on each backend before and after 8× compaction, saving and reloading the compacted state first. All six supporting records were outside the protected ends. With sliding windows included, total KV storage dropped by about 80% on each backend. Each backend ran on one NVIDIA L40S with LatentPort 0.4.19 and Transformers 5.26.0.
+
+| Backend | Global positions retained | Full memory | Restored compacted memory |
+| --- | ---: | ---: | ---: |
+| BF16 | 8,192 | 4/4 | 4/4 |
+| NF4 | 8,192 | 4/4 | 4/4 |
+| GGUF INT4 Q4_K | 8,192 | 4/4 | 4/4 |
 
 Results are from one training seed and these synthetic retrieval tasks. Exact answers depend on the base model and the history.
 

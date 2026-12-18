@@ -54,5 +54,386 @@
       65536,
       131072
     ]
+  },
+  "qualification": [
+    {
+      "identity": {
+        "repo_id": "meta-models/Muse-Glimmer-1.5-30B",
+        "revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        "backend": "bf16",
+        "weights": "bf16-sha256:11aa9a73052634d9c1fff832b7b0b127b47871f8c48481c133bf0bc17f4be1ce",
+        "tokenizer_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        "template_sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
+        "state_abi": "muse-glimmer-1.5.sliding-global-text.v1",
+        "template_options_sha256": ""
+      },
+      "backend": "bf16",
+      "runtime": "0.4.19",
+      "input": 65537,
+      "retained": 8192,
+      "compaction": {
+        "method": "LPCompact",
+        "version": "0.1",
+        "requested_ratio": 8,
+        "physical_before": 65537,
+        "physical_after": 8192,
+        "logical_history": 65537,
+        "kv_bytes_before": 954177536,
+        "kv_bytes_after": 190800896,
+        "elapsed_s": 0.22253958600003898,
+        "learned_positions": 7168,
+        "floor_bound": false
+      },
+      "evidence": [
+        {
+          "start": 7884,
+          "end": 7906,
+          "kept": 22
+        },
+        {
+          "start": 15115,
+          "end": 15134,
+          "kept": 19
+        },
+        {
+          "start": 22338,
+          "end": 22351,
+          "kept": 13
+        },
+        {
+          "start": 30864,
+          "end": 30888,
+          "kept": 24
+        },
+        {
+          "start": 44657,
+          "end": 44684,
+          "kept": 27
+        },
+        {
+          "start": 54510,
+          "end": 54523,
+          "kept": 13
+        }
+      ],
+      "probes": [
+        {
+          "task": "repository_tools",
+          "variant": "full",
+          "expected": "run_juniper",
+          "response": "run_juniper",
+          "exact": true
+        },
+        {
+          "task": "changing_decisions",
+          "variant": "full",
+          "expected": "6284",
+          "response": "6284",
+          "exact": true
+        },
+        {
+          "task": "structured_records",
+          "variant": "full",
+          "expected": "4157",
+          "response": "4157",
+          "exact": true
+        },
+        {
+          "task": "distributed_documents",
+          "variant": "full",
+          "expected": "3965",
+          "response": "3965",
+          "exact": true
+        },
+        {
+          "task": "repository_tools",
+          "variant": "compacted",
+          "expected": "run_juniper",
+          "response": "run_juniper",
+          "exact": true
+        },
+        {
+          "task": "changing_decisions",
+          "variant": "compacted",
+          "expected": "6284",
+          "response": "6284",
+          "exact": true
+        },
+        {
+          "task": "structured_records",
+          "variant": "compacted",
+          "expected": "4157",
+          "response": "4157",
+          "exact": true
+        },
+        {
+          "task": "distributed_documents",
+          "variant": "compacted",
+          "expected": "3965",
+          "response": "3965",
+          "exact": true
+        }
+      ],
+      "seconds": 190.796779882
+    },
+    {
+      "identity": {
+        "repo_id": "meta-models/Muse-Glimmer-1.5-30B",
+        "revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        "backend": "nf4",
+        "weights": "nf4-sha256:11aa9a73052634d9c1fff832b7b0b127b47871f8c48481c133bf0bc17f4be1ce:execution:aada7fe73a3ca18d0a0a116e5df08d793e47eb3c00005ed79026e383510f713d",
+        "tokenizer_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        "template_sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
+        "state_abi": "muse-glimmer-1.5.sliding-global-text.v1",
+        "template_options_sha256": ""
+      },
+      "backend": "nf4",
+      "runtime": "0.4.19",
+      "input": 65537,
+      "retained": 8192,
+      "compaction": {
+        "method": "LPCompact",
+        "version": "0.1",
+        "requested_ratio": 8,
+        "physical_before": 65537,
+        "physical_after": 8192,
+        "logical_history": 65537,
+        "kv_bytes_before": 954177536,
+        "kv_bytes_after": 190800896,
+        "elapsed_s": 0.14260650500000338,
+        "learned_positions": 7168,
+        "floor_bound": false
+      },
+      "evidence": [
+        {
+          "start": 7884,
+          "end": 7906,
+          "kept": 22
+        },
+        {
+          "start": 15115,
+          "end": 15134,
+          "kept": 19
+        },
+        {
+          "start": 22338,
+          "end": 22351,
+          "kept": 13
+        },
+        {
+          "start": 30864,
+          "end": 30888,
+          "kept": 24
+        },
+        {
+          "start": 44657,
+          "end": 44684,
+          "kept": 27
+        },
+        {
+          "start": 54510,
+          "end": 54523,
+          "kept": 13
+        }
+      ],
+      "probes": [
+        {
+          "task": "repository_tools",
+          "variant": "full",
+          "expected": "run_juniper",
+          "response": "run_juniper",
+          "exact": true
+        },
+        {
+          "task": "changing_decisions",
+          "variant": "full",
+          "expected": "6284",
+          "response": "6284",
+          "exact": true
+        },
+        {
+          "task": "structured_records",
+          "variant": "full",
+          "expected": "4157",
+          "response": "4157",
+          "exact": true
+        },
+        {
+          "task": "distributed_documents",
+          "variant": "full",
+          "expected": "3965",
+          "response": "3965",
+          "exact": true
+        },
+        {
+          "task": "repository_tools",
+          "variant": "compacted",
+          "expected": "run_juniper",
+          "response": "run_juniper",
+          "exact": true
+        },
+        {
+          "task": "changing_decisions",
+          "variant": "compacted",
+          "expected": "6284",
+          "response": "6284",
+          "exact": true
+        },
+        {
+          "task": "structured_records",
+          "variant": "compacted",
+          "expected": "4157",
+          "response": "4157",
+          "exact": true
+        },
+        {
+          "task": "distributed_documents",
+          "variant": "compacted",
+          "expected": "3965",
+          "response": "3965",
+          "exact": true
+        }
+      ],
+      "seconds": 201.84020603900035
+    },
+    {
+      "identity": {
+        "repo_id": "meta-models/Muse-Glimmer-1.5-30B",
+        "revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        "backend": "gguf",
+        "weights": "gguf-sha256:ded20b3bb3e98b9872a53e6e4c59b4b2e4c77d793c9559ac5c534d415addeb91",
+        "tokenizer_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        "template_sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
+        "state_abi": "llama.cpp.b12977.muse-glimmer.sequence.v1",
+        "template_options_sha256": ""
+      },
+      "backend": "gguf",
+      "runtime": "0.4.19",
+      "input": 65537,
+      "retained": 8192,
+      "compaction": {
+        "method": "LPCompact",
+        "version": "0.1",
+        "requested_ratio": 8,
+        "physical_before": 65537,
+        "physical_after": 8192,
+        "logical_history": 65537,
+        "kv_bytes_before": 954217472,
+        "kv_bytes_after": 190840832,
+        "elapsed_s": 0.19604687800028842,
+        "learned_positions": 7168,
+        "floor_bound": false
+      },
+      "evidence": [
+        {
+          "start": 7884,
+          "end": 7906,
+          "kept": 22
+        },
+        {
+          "start": 15115,
+          "end": 15134,
+          "kept": 19
+        },
+        {
+          "start": 22338,
+          "end": 22351,
+          "kept": 13
+        },
+        {
+          "start": 30864,
+          "end": 30888,
+          "kept": 24
+        },
+        {
+          "start": 44657,
+          "end": 44684,
+          "kept": 27
+        },
+        {
+          "start": 54510,
+          "end": 54523,
+          "kept": 13
+        }
+      ],
+      "probes": [
+        {
+          "task": "repository_tools",
+          "variant": "full",
+          "expected": "run_juniper",
+          "response": "run_juniper",
+          "exact": true
+        },
+        {
+          "task": "changing_decisions",
+          "variant": "full",
+          "expected": "6284",
+          "response": "6284",
+          "exact": true
+        },
+        {
+          "task": "structured_records",
+          "variant": "full",
+          "expected": "4157",
+          "response": "4157",
+          "exact": true
+        },
+        {
+          "task": "distributed_documents",
+          "variant": "full",
+          "expected": "3965",
+          "response": "3965",
+          "exact": true
+        },
+        {
+          "task": "repository_tools",
+          "variant": "compacted",
+          "expected": "run_juniper",
+          "response": "run_juniper",
+          "exact": true
+        },
+        {
+          "task": "changing_decisions",
+          "variant": "compacted",
+          "expected": "6284",
+          "response": "6284",
+          "exact": true
+        },
+        {
+          "task": "structured_records",
+          "variant": "compacted",
+          "expected": "4157",
+          "response": "4157",
+          "exact": true
+        },
+        {
+          "task": "distributed_documents",
+          "variant": "compacted",
+          "expected": "3965",
+          "response": "3965",
+          "exact": true
+        }
+      ],
+      "seconds": 126.00104085200019
+    }
+  ],
+  "protocol": {
+    "paired": {
+      "teacher_dtype": "bfloat16",
+      "transformers": "5.17.0",
+      "torch": "2.11.0+cu128",
+      "exact_match": "All greedy predictions along the expected answer path, including the end-of-turn token",
+      "histories": 16,
+      "probes_per_history": 8
+    },
+    "qualification": {
+      "transformers": "5.26.0",
+      "torch": "2.11.0+cu128",
+      "bitsandbytes": "0.50.2",
+      "llama_cpp": "b12977",
+      "runtime_wheel_sha256": "714562955e0179af5a064bfae14f9a96107876463dea68745a8b5160b10bcf45",
+      "gpu": "NVIDIA L40S",
+      "exact_match": "Generated text after trimming surrounding whitespace"
+    }
   }
 }
