@@ -17,7 +17,7 @@ _FLASH_PACKAGES = {
     "Linux": ("llama-b12503-bin-ubuntu-x64.tar.gz", 23784463,
               "0d585f8a78ffdfdc4f6303a089aaa1379c15323b33483b6548c85c774a376a9d"),
 }
-_QWEN4_PACKAGES = {
+_B12977_PACKAGES = {
     "Windows": ("llama-b12977-bin-win-cpu-x64.zip", 25598865,
                 "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8"),
     "Linux": ("llama-b12977-bin-ubuntu-x64.tar.gz", 23770604,
@@ -29,8 +29,12 @@ def flash_library_path(options):
     return _library_path(options, "Flash-Next", "flash-b12503", "b12503", _FLASH_PACKAGES)
 
 
+def glimmer_library_path(options):
+    return _library_path(options, "Muse Glimmer", "glimmer-b12977", "b12977", _B12977_PACKAGES)
+
+
 def qwen4_library_path(options):
-    return _library_path(options, "Qwen4", "qwen4-b12977", "b12977", _QWEN4_PACKAGES)
+    return _library_path(options, "Qwen4", "qwen4-b12977", "b12977", _B12977_PACKAGES)
 
 
 def _library_path(options, model, directory, tag, packages):

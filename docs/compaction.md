@@ -300,3 +300,22 @@ longer histories on BF16 or NF4, set `max_logical_positions` before ingestion. I
 for input, chat formatting and generated tokens. Start a new session with
 the selected position policy so the attention cache and sparse index use
 the same rotary coordinates from the first token.
+
+## Muse Glimmer 1.5 30B
+
+Load `meta-models/Muse-Glimmer-1.5-30B` with `lp.load_model()` and pass
+`backend="bf16"`, `backend="nf4"` or `backend="gguf"`. Call `state.compact()`
+on a text state. The [selector](https://huggingface.co/latentport/LPCompact-Muse-Glimmer-1.5-30B)
+scores values from layers 3, 15 and 31, using zero-based indices. All 13 global
+layers retain the same positions. The 39 sliding layers keep their local windows
+so the reduction in total KV bytes is smaller than the requested global ratio.
+BF16 can stream layers from host memory when the model exceeds GPU memory.
+
+For GGUF pass Meta's [INT4 Q4_K](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa)
+text file as `model_path`. The runtime fetches the pinned llama.cpp b12977 CPU
+library on Linux and Windows x64. For CUDA, set `native_options` to
+`NativeOptions(library=library_path, gpu_layers=-1, context_size=66560, mtp_drafts=0)`
+from `latentport._native.engine` with the matching b12977 CUDA library.
+The text backend excludes media inputs and speculative drafts.
+
+Glimmer uses native text positions up to 1,048,576. For GGUF the default allocation is 66,560 KV positions. Adjust it with `max_kv_positions` to suit available memory.

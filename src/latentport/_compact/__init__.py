@@ -3,8 +3,11 @@ from dataclasses import replace
 from time import perf_counter
 from uuid import uuid4
 
-from ..errors import CapabilityError
-from .._models import MODEL_REVISIONS, QWEN4, QWEN4_ABI, QWEN4_GGUF_ABI, FLASH_NEXT, FLASH_ABI, GEMMA, GEMMA_ABI, QWEN3, QWEN3_ABI, model_geometry
+from ..errors import CapabilityError, StateError
+from .._models import (
+    FLASH_ABI, FLASH_NEXT, GEMMA, GEMMA_ABI, MUSE, MUSE_ABI, MUSE_GGUF_ABI,
+    MODEL_REVISIONS, QWEN3, QWEN3_ABI, QWEN4, QWEN4_ABI, QWEN4_GGUF_ABI, model_geometry,
+)
 from ..identity import CompactionInfo
 from .._positions import physical_length
 from .policy import budget, choose, MIN_CONTEXT
@@ -27,7 +30,12 @@ def compact(state, *, ratio=8, force=False, allow_unqualified=False):
     from .compatibility import require_weights
     require_weights(state.identity, allow_unqualified=allow_unqualified)
     if repo == QWEN4 and state.identity.state_abi == QWEN4_GGUF_ABI and state.identity.backend == "gguf":
-        return _compact_qwen4_gguf(state, ratio, force)
+        return _compact_sequence(state, ratio, force)
+    if repo == MUSE:
+        if state.identity.backend == "gguf" and state.identity.state_abi == MUSE_GGUF_ABI:
+            return _compact_sequence(state, ratio, force)
+        if state.identity.backend not in ("bf16", "nf4") or state.identity.state_abi != MUSE_ABI:
+            raise CapabilityError("Muse Glimmer requires its complete sliding and global attention state")
     is_flash = repo == FLASH_NEXT
     if is_flash and (state.identity.state_abi != FLASH_ABI or state.identity.backend != "bf16"):
         raise CapabilityError("Flash-Next requires its complete BF16 indexed state")
@@ -37,7 +45,7 @@ def compact(state, *, ratio=8, force=False, allow_unqualified=False):
         raise CapabilityError("Qwen3 requires its complete BF16 attention state")
     if repo == GEMMA and (state.identity.state_abi != GEMMA_ABI or state.identity.backend != "bf16"):
         raise CapabilityError("Gemma 4 requires its complete BF16 sliding and global attention state")
-    if repo not in (QWEN4, QWEN3, GEMMA, FLASH_NEXT) and state.identity.state_abi not in ("qwen3.5.complete-hybrid.v1",
+    if repo not in (QWEN4, QWEN3, GEMMA, MUSE, FLASH_NEXT) and state.identity.state_abi not in ("qwen3.5.complete-hybrid.v1",
                                         "llama.cpp.b19cbe9.qwen3.5.complete-hybrid.bf16.v2"):
         raise CapabilityError("LPCompact requires a supported complete hybrid-state layout")
     from .._reference.native import validate_components
@@ -92,20 +100,25 @@ def compact(state, *, ratio=8, force=False, allow_unqualified=False):
                    origin="compaction", compaction=info)
 
 
-def _compact_qwen4_gguf(state, ratio, force):
+def _compact_sequence(state, ratio, force):
     import numpy as np
     import torch
-    from .._native.qwen4_state import KV_LAYERS, SequenceArchive
-    from ..flash_next import _blocks
+    from .._models import feature_layers
     from ..state import INPUT_EMBEDDINGS
     from .weights import score
 
+    repo = state.identity.repo_id
+    if repo == MUSE:
+        from .._native.glimmer_state import KV_LAYERS, GlimmerArchive as SequenceArchive
+    else:
+        from .._native.qwen4_state import KV_LAYERS, SequenceArchive
+    geometry = model_geometry(repo)
     values = state._read_tensors(device="cpu")
     archive = SequenceArchive(values["sequence"].numpy())
     positions = archive.positions
     if (("P" in values and not np.array_equal(values["P"].numpy(), positions))
             or len(positions) != state.physical_kv_length or positions.max() != state.clock - 1):
-        raise StateError("Qwen4 GGUF positions differ from the saved sequence")
+        raise StateError("GGUF positions differ from the saved sequence")
     physical = len(positions)
     target = budget(physical, ratio)
     if (not force and physical < MIN_CONTEXT) or target == physical:
@@ -114,12 +127,19 @@ def _compact_qwen4_gguf(state, ratio, force):
     started = perf_counter()
     order = positions.argsort()
     features = {}
-    for layer in (3, 15, 31):
+    for layer in feature_layers(repo):
         rows = archive.attention.values[KV_LAYERS.index(layer)].values()
-        features[f"V.{layer}"] = torch.from_numpy(rows[order].reshape(physical, 2, 256)).transpose(0, 1).unsqueeze(0)
-    protected = 1024 + physical % 4
+        shape = physical, geometry["kv_heads"], geometry["head_dim"]
+        features[f"V.{layer}"] = torch.from_numpy(rows[order].reshape(shape)).transpose(0, 1).unsqueeze(0)
+    protected = 1024
     with torch.inference_mode():
-        selected = _blocks(torch.tensor(score(features, QWEN4)), max(target, protected)).numpy()
+        scores = score(features, repo)
+        if repo == QWEN4:
+            from ..flash_next import _blocks
+            protected += physical % 4
+            selected = _blocks(torch.tensor(scores), max(target, protected)).numpy()
+        else:
+            selected = choose(scores, target)
     indices = order[selected]
     raw = torch.from_numpy(archive.compact(indices))
     out = {**values, "sequence": raw, "P": torch.from_numpy(positions[indices].astype(np.int64))}
@@ -128,8 +148,11 @@ def _compact_qwen4_gguf(state, ratio, force):
         out[INPUT_EMBEDDINGS] = embeddings
     retained = len(indices)
     kv_bytes = sum(rows.data.nbytes for rows in (*archive.attention.keys, *archive.attention.values))
-    info = CompactionInfo("LPCompact", "0.1", ratio, physical, retained, state.clock, kv_bytes,
-                          kv_bytes // physical * retained, perf_counter() - started,
+    local = 0
+    if repo == MUSE:
+        local = sum(rows.data.nbytes for rows in (*archive.sliding.keys, *archive.sliding.values))
+    info = CompactionInfo("LPCompact", "0.1", ratio, physical, retained, state.clock, kv_bytes + local,
+                          kv_bytes // physical * retained + local, perf_counter() - started,
                           max(0, retained - protected), retained <= protected)
     return replace(state, _components=out, _snapshot=None, _disk_index=None,
                    state_id=uuid4().hex, parent_id=state.state_id, shares_storage=True,

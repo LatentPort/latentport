@@ -6,7 +6,7 @@ import subprocess
 import sys
 from threading import RLock
 
-from .flash_native import flash_library_path, qwen4_library_path
+from .flash_native import flash_library_path, glimmer_library_path, qwen4_library_path
 from .sequence import FLASH_STATE_ABI, MUSE_STATE_ABI, QWEN4_STATE_ABI, Sequence, SequenceBackend, choose_gpu_layers, model_files
 from .._models import MUSE, model_geometry
 from ..errors import CapabilityError, CompatibilityError, StateError
@@ -152,7 +152,7 @@ class Qwen4SequenceBackend(FlashSequenceBackend):
 
 class MuseSequenceBackend(FlashSequenceBackend):
     state_abi = MUSE_STATE_ABI
-    _library_path = staticmethod(qwen4_library_path)
+    _library_path = staticmethod(glimmer_library_path)
 
 
 class FlashSequence:

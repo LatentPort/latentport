@@ -15,6 +15,7 @@ GEMMA_ABI = "gemma4.sliding-global-text.v1"
 MUSE = "meta-models/Muse-Glimmer-1.5-30B"
 MUSE_ABI = "muse-glimmer-1.5.sliding-global-text.v1"
 MUSE_WINDOW = 2048
+MUSE_GGUF_ABI = "llama.cpp.b12977.muse-glimmer.sequence.v1"
 
 
 def feature_layers(repo):

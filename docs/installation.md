@@ -23,6 +23,13 @@ without inference dependencies:
 latentport demo --ui-only
 ```
 
+### Muse Glimmer 1.5 text
+
+Install CUDA PyTorch first. Use `pip install "latentport[muse]>=0.4.19"`
+for BF16 and GGUF or `pip install "latentport[muse-nf4]>=0.4.19"` for NF4.
+See [Glimmer compaction](compaction.md#muse-glimmer-15-30b) for the pinned
+GGUF file and native library.
+
 ### GGUF inference
 
 Install the CUDA PyTorch build for your platform first. The qualified recipe uses

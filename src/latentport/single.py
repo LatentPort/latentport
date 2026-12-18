@@ -55,8 +55,8 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
                max_logical_positions: int | None = None) -> Model:
     """Load a standalone checkpoint using its pinned revision by default.
 
-    ``max_kv_positions`` bounds physical attention memory. Qwen4 defaults to
-    its native range of 1,048,576 for both physical and logical positions.
+    ``max_kv_positions`` bounds physical attention memory. Qwen4 and Muse Glimmer default to
+    their native range of 1,048,576 for both physical and logical positions.
     Set ``max_logical_positions`` to select the logical context length before ingestion.
     ``State.compact`` retains the same position policy throughout a lineage.
     """
@@ -125,7 +125,7 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
     spec = {"repo_id": repo, "revision": revision, "metadata_files": {}, "geometry": geometry,
             "template_kwargs": {"enable_thinking": False}}
     if repo == MUSE:
-        spec["template_kwargs"] = {}
+        spec["template_kwargs"] = {"reasoning_effort": "low"}
     # Resolve pinned tokenizer metadata even when the weights are a local GGUF.
     if repo == QWEN4:
         from .hub import _snapshot
@@ -182,10 +182,10 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         default_size = context.physical_limit
         if context.position_policy != "yarn4":
             default_size = min(66560, default_size)
-            if separate_decoder and repo != QWEN4 and max_kv_positions is None:
+            if separate_decoder and not large_context and max_kv_positions is None:
                 default_size = min(8192, default_size)
         option_type = Qwen4NativeOptions if large_context else NativeOptions
-        if repo == QWEN4 and max_kv_positions is not None:
+        if large_context and max_kv_positions is not None:
             default_size = context.physical_limit
         overrides = dict(position_policy=context.position_policy, physical_limit=context.physical_limit,
                          max_logical_positions=max_logical_positions)

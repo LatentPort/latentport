@@ -324,7 +324,7 @@ def test_real_compact_operation_accepts_million_clock_without_rebasing(backend,a
 
 @pytest.mark.parametrize("repo", sorted(set(MODEL_REVISIONS) - {"Qwen/Qwen4-35B-A3B", "meta-models/Muse-Glimmer-1.5-30B"}))
 @pytest.mark.parametrize("limit", [None, 400000, 1048576])
-def test_requested_logical_range_for_every_pinned_model(repo, limit, tmp_path):
+def test_requested_logical_range_for_scaled_models(repo, limit, tmp_path):
     for filename in ("config.json", "chat_template.jinja", "model.safetensors"):
         (tmp_path / filename).write_bytes(b"fixture")
     with patch("latentport._dependencies.require_backend"), patch(

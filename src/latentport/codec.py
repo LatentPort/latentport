@@ -98,7 +98,15 @@ class MuseCodec(Codec):
 
     @property
     def chat_eos_id(self):
-        return self.tokenizer.convert_tokens_to_ids(self.turn_end_text)
+        return int(self.tokenizer.convert_tokens_to_ids(self.turn_end_text))
+
+    def render(self, messages, *, generation_prompt):
+        record = super().render(messages, generation_prompt=generation_prompt)
+        if generation_prompt:
+            # Choose the direct user-facing recipient before decoding. The bare
+            # assistant prefix can also continue into private reasoning or tools.
+            return self.record(record.rendered_text + " to=user<|message|>")
+        return record
 
 
 def _byte_operations(a: bytes, b: bytes) -> list[tuple[str, int, int, int, int]]:
