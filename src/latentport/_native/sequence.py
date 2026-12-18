@@ -9,7 +9,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from .engine import Library, library_path
-from .._models import FLASH_NEXT, GEMMA, GLIMMER, GLIMMER_GGUF_ABI, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
+from .._models import FLASH_NEXT, GEMMA, MUSE, MUSE_GGUF_ABI, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
 from .._tokens import token_ids
 from ..context import execution_weights
 from ..errors import CapabilityError, CompatibilityError, StateError
@@ -19,12 +19,13 @@ from ..state import State
 STATE_ABI = "llama.cpp.b19cbe9.sequence.v1"
 FLASH_STATE_ABI = "llama.cpp.b12503.sequence.v1"
 QWEN4_STATE_ABI = QWEN4_GGUF_ABI
+MUSE_STATE_ABI = MUSE_GGUF_ABI
 STOCK_RUNTIMES = {
-    GLIMMER: ("Muse Glimmer", "b12977", b"1579b0254", GLIMMER_GGUF_ABI),
+    MUSE: ("Muse Glimmer", "b12977", b"1579b0254", MUSE_STATE_ABI),
     FLASH_NEXT: ("Flash-Next", "b12503", b"4577932fa", FLASH_STATE_ABI),
     QWEN4: ("Qwen4", "b12977", b"1579b0254", QWEN4_STATE_ABI),
 }
-ARCHITECTURES = {GLIMMER: b"muse-glimmer", FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
+ARCHITECTURES = {MUSE: b"muse-glimmer", FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
 SHARD = re.compile(r"(.+)-(\d{5})-of-(\d{5})\.gguf")
 
 # The by-value layouts come from include/llama.h at the revision pinned in
@@ -165,7 +166,7 @@ class SequenceBackend:
         repo = spec["repo_id"]
         self.indexed_qwen4 = repo == QWEN4
         self.archive = None
-        if repo == GLIMMER:
+        if repo == MUSE:
             from .glimmer_state import GlimmerArchive
             self.archive = GlimmerArchive
         elif self.indexed_qwen4:

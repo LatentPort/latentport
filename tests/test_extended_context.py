@@ -345,6 +345,24 @@ def test_requested_logical_range_for_scaled_models(repo, limit, tmp_path):
     assert ":execution:" in model.identity.weights
 
 
+def test_muse_native_range_and_gguf_loader(tmp_path):
+    from latentport._models import MUSE
+    from latentport.errors import CompatibilityError
+
+    (tmp_path / "chat_template.jinja").write_text("fixture")
+    path = tmp_path / "model.gguf"
+    path.write_bytes(b"GGUF")
+    with patch("latentport._dependencies.require_backend"), patch("latentport.hub.model_snapshot", return_value=tmp_path):
+        model = load_model(MUSE, model_path=path, backend="gguf")
+        assert model.backend.context.logical_limit == 1_048_576
+        model.backend.context.check(1_048_575, 4096, 1)
+        with pytest.raises(StateError, match="Logical"):
+            model.backend.context.check(1_048_576, 4096, 1)
+        with pytest.raises(CompatibilityError, match="native positions"):
+            load_model(MUSE, model_path=tmp_path, position_policy="yarn4")
+        model.close()
+
+
 def test_requested_range_configures_static_yarn_and_binds_checkpoint_identity():
     length = 524288
     options = ContextOptions("yarn", max_logical_positions=length)

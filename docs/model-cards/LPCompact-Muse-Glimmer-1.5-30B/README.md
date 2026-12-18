@@ -20,7 +20,7 @@ A learned attention-memory compaction selector for **meta-models/Muse-Glimmer-1.
 
 ## Compatibility
 
-Use LatentPort 0.4.18 or later with Python 3.11+ and CUDA PyTorch. Install `latentport[reference]` for BF16 and NF4 or `latentport[gguf]` for GGUF. The selector supports single-sequence text. Pass Meta’s [INT4 Q4_K file](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa) as `model_path` for GGUF. The runtime uses llama.cpp b12977. See the [installation guide](https://github.com/LatentPort/latentport/blob/main/docs/compaction.md#muse-glimmer-15-30b) for CUDA setup.
+Use LatentPort 0.4.19 or later with Python 3.11+ and CUDA PyTorch. Install `latentport[muse]` for BF16 and GGUF or `latentport[muse-nf4]` for NF4. The selector supports single-sequence text. Pass Meta’s [INT4 Q4_K file](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa) as `model_path` for GGUF. The runtime uses llama.cpp b12977. See the [installation guide](https://github.com/LatentPort/latentport/blob/main/docs/compaction.md#muse-glimmer-15-30b) for CUDA setup.
 
 ## Usage
 

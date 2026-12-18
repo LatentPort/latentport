@@ -132,7 +132,7 @@ the selector to the snapshot. For combination, pass an LPCombine profile ID to
 | `Qwen/Qwen3-14B` | [LPCompact-Qwen3-14B](https://huggingface.co/latentport/LPCompact-Qwen3-14B) | BF16, NF4, GGUF | [`latentport/LPCombine-Qwen3-14B`](https://huggingface.co/latentport/LPCombine-Qwen3-14B) | BF16, NF4, GGUF | BF16 |
 | `Qwen/Qwen3.6-35B-A3B` | [LPCompact-Qwen3.6-35B-A3B](https://huggingface.co/latentport/LPCompact-Qwen3.6-35B-A3B) | BF16, NF4, GGUF | — | — | — |
 | `Qwen/Qwen4-35B-A3B` | [LPCompact-Qwen4-35B-A3B](https://huggingface.co/latentport/LPCompact-Qwen4-35B-A3B) | BF16, NF4, GGUF | [`latentport/LPCombine-Qwen4-35B-A3B`](https://huggingface.co/latentport/LPCombine-Qwen4-35B-A3B) | BF16, NF4, GGUF | BF16 |
-| `meta-models/Muse-Glimmer-1.5-30B` | [LPCompact-Muse-Glimmer-1.5-30B](https://huggingface.co/latentport/LPCompact-Muse-Glimmer-1.5-30B) | BF16, NF4, GGUF | — | — | — |
+| `meta-models/Muse-Glimmer-1.5-30B` | [LPCompact-Muse-Glimmer-1.5-30B](https://huggingface.co/latentport/LPCompact-Muse-Glimmer-1.5-30B) | BF16, NF4, GGUF | [`latentport/LPCombine-Muse-Glimmer-1.5-30B`](https://huggingface.co/latentport/LPCombine-Muse-Glimmer-1.5-30B) | BF16, NF4, GGUF | — |
 
 All LPCombine backends support replay from retained token IDs or from input
 embeddings captured in newer snapshots. The legacy cache-only column applies to

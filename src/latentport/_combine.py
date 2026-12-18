@@ -4,11 +4,12 @@ from functools import lru_cache
 import json
 from pathlib import Path
 
-from ._models import DEFAULT_MODEL, FLASH_NEXT, GEMMA, QWEN3, QWEN4, MODEL_REVISIONS
+from ._models import DEFAULT_MODEL, FLASH_NEXT, GEMMA, MUSE, MUSE_WINDOW, QWEN3, QWEN4, MODEL_REVISIONS
 from .errors import CapabilityError, CompatibilityError, StateError
 from .identity import CombinationInfo
 
 PROFILE_REPOS = {
+    MUSE: "latentport/LPCombine-Muse-Glimmer-1.5-30B",
     DEFAULT_MODEL: "latentport/LPCombine-Qwen3.8-27b",
     "Qwen/Qwen3.5-4B": "latentport/LPCombine-Qwen3.5-4B",
     "Qwen/Qwen3.5-9B": "latentport/LPCombine-Qwen3.5-9B",
@@ -18,6 +19,7 @@ PROFILE_REPOS = {
     QWEN4: "latentport/LPCombine-Qwen4-35B-A3B",
 }
 LEGACY_CACHE_BACKENDS = {
+    MUSE: (),
     DEFAULT_MODEL: ("nf4",),
     "Qwen/Qwen3.5-4B": ("bf16", "nf4"),
     "Qwen/Qwen3.5-9B": ("bf16", "nf4"),
@@ -74,7 +76,10 @@ def combine(model, left, right, *, method="auto"):
             raise StateError("The right state has no complete token history. Capture with prefill() or use live(retain_replay=True).")
     else:
         activations = right._input_embeddings()
-        if activations is not None and model._embedding_cache is not None:
+        if base == MUSE and backend in ("bf16", "nf4") and right.clock < MUSE_WINDOW:
+            from ._combine_muse import recover_tokens
+            ids = recover_tokens(model, right)
+        elif activations is not None and model._embedding_cache is not None:
             ids = model._embedding_cache.recover(activations, right.clock)
         else:
             ids = _recover_legacy(model, right, base, backend)

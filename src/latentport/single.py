@@ -10,7 +10,6 @@ from .context import (
     NATIVE_POSITIONS,
     PINNED_REVISION,
     CheckpointRotaryContext,
-    GlimmerContextOptions,
     ContextOptions,
     Qwen4ContextOptions,
     execution_weights,
@@ -19,8 +18,8 @@ from ._models import (
     DEFAULT_MODEL,
     FLASH_NEXT,
     GEMMA,
-    GLIMMER,
     MODEL_REVISIONS,
+    MUSE,
     QWEN3,
     QWEN4,
     QWEN36,
@@ -76,9 +75,10 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         raise CompatibilityError(f"Unsupported standalone model: {repo}")
     policy = position_policy if position_policy is not None else getattr(native_options, "position_policy", "default")
     native_limit = native_positions(repo)
-    default_capacity = native_limit if repo in (QWEN4, GLIMMER) else NATIVE_POSITIONS
+    large_context = repo in (QWEN4, MUSE)
+    default_capacity = native_limit if large_context else NATIVE_POSITIONS
     capacity = max_kv_positions if max_kv_positions is not None else getattr(native_options, "physical_limit", default_capacity)
-    separate_decoder = repo in (QWEN4, QWEN3, GEMMA, GLIMMER, FLASH_NEXT)
+    separate_decoder = repo in (QWEN4, QWEN3, GEMMA, FLASH_NEXT, MUSE)
     if max_logical_positions is None:
         max_logical_positions = getattr(native_options, "max_logical_positions", None)
     if max_logical_positions is not None:
@@ -90,11 +90,9 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         raise CompatibilityError("This GGUF model requires native text positions")
     if backend == "gguf" and policy not in ("default", "yarn4"):
         raise CompatibilityError("The GGUF backend supports native or static YaRN4 positions")
-    if repo == GLIMMER:
-        if policy != "default":
-            raise CompatibilityError("Muse Glimmer 1.5 requires native positions")
-        context_type = GlimmerContextOptions
-    elif repo == QWEN4:
+    if repo == MUSE and policy != "default":
+        raise CompatibilityError("Muse Glimmer requires native positions")
+    if large_context:
         context_type = Qwen4ContextOptions
     else:
         context_type = CheckpointRotaryContext if separate_decoder and policy != "default" else ContextOptions
@@ -113,7 +111,7 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
     if repo == QWEN3 and policy == "default":
         from ._reference.qwen3 import Qwen3ContextOptions
         context = Qwen3ContextOptions(policy, context.physical_limit, max_logical_positions, native_limit)
-    if repo in (GEMMA, GLIMMER, QWEN3, QWEN4):
+    if repo in (GEMMA, QWEN3, QWEN4, MUSE):
         require_backend(backend, transformer_only=True)
     else:
         require_backend(backend)
@@ -126,7 +124,7 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
     geometry = model_geometry(repo)
     spec = {"repo_id": repo, "revision": revision, "metadata_files": {}, "geometry": geometry,
             "template_kwargs": {"enable_thinking": False}}
-    if repo == GLIMMER:
+    if repo == MUSE:
         spec["template_kwargs"] = {"reasoning_effort": "low"}
     # Resolve pinned tokenizer metadata even when the weights are a local GGUF.
     if repo == QWEN4:
@@ -151,12 +149,12 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         if repo == QWEN3:
             from ._reference.qwen3 import Qwen3Backend
             runtime_type = Qwen3Backend
-        if repo == GLIMMER:
-            from ._reference.glimmer import GlimmerBackend
-            runtime_type = GlimmerBackend
         if repo == GEMMA:
             from ._reference.gemma import GemmaBackend
             runtime_type = GemmaBackend
+        if repo == MUSE:
+            from ._reference.muse import MuseBackend
+            runtime_type = MuseBackend
         if repo == FLASH_NEXT:
             from ._reference.flash_next import FlashNextBackend
             runtime_type = FlashNextBackend
@@ -178,32 +176,32 @@ def load_model(repo: str = MODEL, *, revision: str | None = None, backend: str =
         weights = execution_weights(backend+"-sha256:"+_weight_fingerprint(model_path), context, quantization=quantization)
     elif backend == "gguf":
         from .gguf import GGUFBackend
-        from ._native.engine import Engine, GlimmerNativeOptions, NativeOptions, Qwen4NativeOptions, library_path
+        from ._native.engine import Engine, NativeOptions, Qwen4NativeOptions, library_path
         if model_path is None:
             raise ValueError("GGUF execution requires model_path")
         default_size = context.physical_limit
         if context.position_policy != "yarn4":
             default_size = min(66560, default_size)
-            if separate_decoder and repo not in (QWEN4, GLIMMER) and max_kv_positions is None:
+            if separate_decoder and not large_context and max_kv_positions is None:
                 default_size = min(8192, default_size)
-        option_type = {QWEN4: Qwen4NativeOptions, GLIMMER: GlimmerNativeOptions}.get(repo, NativeOptions)
-        if repo in (QWEN4, GLIMMER) and max_kv_positions is not None:
+        option_type = Qwen4NativeOptions if large_context else NativeOptions
+        if large_context and max_kv_positions is not None:
             default_size = context.physical_limit
         overrides = dict(position_policy=context.position_policy, physical_limit=context.physical_limit,
                          max_logical_positions=max_logical_positions)
         if native_options is None:
             options = option_type(context_size=default_size, mtp_drafts=0, **overrides)
-        elif repo in (QWEN4, GLIMMER):
+        elif large_context:
             options = option_type(**(asdict(native_options) | overrides))
         else:
             options = replace(native_options, **overrides)
         if separate_decoder:
             if repo == FLASH_NEXT:
                 from ._native.flash_sequence import FlashSequenceBackend as SequenceBackend
-            elif repo == GLIMMER:
-                from ._native.flash_sequence import GlimmerSequenceBackend as SequenceBackend
             elif repo == QWEN4:
                 from ._native.flash_sequence import Qwen4SequenceBackend as SequenceBackend
+            elif repo == MUSE:
+                from ._native.flash_sequence import MuseSequenceBackend as SequenceBackend
             else:
                 from ._native.sequence import SequenceBackend
             runtime = SequenceBackend(model_path, tokenizer_path, spec, options, context)

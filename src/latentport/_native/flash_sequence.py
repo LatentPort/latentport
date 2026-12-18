@@ -6,10 +6,9 @@ import subprocess
 import sys
 from threading import RLock
 
-from .flash_native import flash_library_path, qwen4_library_path, glimmer_library_path
-from .sequence import FLASH_STATE_ABI, QWEN4_STATE_ABI, Sequence, SequenceBackend, choose_gpu_layers, model_files
-from .._models import GLIMMER_GGUF_ABI, model_geometry
-from ..codec import Codec, GlimmerCodec
+from .flash_native import flash_library_path, glimmer_library_path, qwen4_library_path
+from .sequence import FLASH_STATE_ABI, MUSE_STATE_ABI, QWEN4_STATE_ABI, Sequence, SequenceBackend, choose_gpu_layers, model_files
+from .._models import MUSE, model_geometry
 from ..errors import CapabilityError, CompatibilityError, StateError
 from ..state import State
 
@@ -49,7 +48,6 @@ def _tensors(values):
 class FlashSequenceBackend(SequenceBackend):
     state_abi = FLASH_STATE_ABI
     _library_path = staticmethod(flash_library_path)
-    codec_type = Codec
 
     def __init__(self, path, metadata, spec, options, context):
         self.files = model_files(path)
@@ -85,11 +83,13 @@ class FlashSequenceBackend(SequenceBackend):
 
     def codec(self, identity):
         from transformers import AutoTokenizer
+        from ..codec import Codec, MuseCodec
 
         with self.lock:
             if self.tokenizer is None:
                 tokenizer = AutoTokenizer.from_pretrained(self.metadata, local_files_only=True)
-                codec = self.codec_type(tokenizer, self.spec.get("template_kwargs"))
+                codec_type = MuseCodec if self.spec["repo_id"] == MUSE else Codec
+                codec = codec_type(tokenizer, self.spec.get("template_kwargs"))
                 chat = codec.render((("user", "LatentPort probe"),), generation_prompt=True)
                 samples = ("LatentPort tokenizer probe", chat.rendered_text)
                 probes = tuple((sample, codec.encode(sample)) for sample in samples)
@@ -150,9 +150,8 @@ class Qwen4SequenceBackend(FlashSequenceBackend):
     _library_path = staticmethod(qwen4_library_path)
 
 
-class GlimmerSequenceBackend(FlashSequenceBackend):
-    codec_type = GlimmerCodec
-    state_abi = GLIMMER_GGUF_ABI
+class MuseSequenceBackend(FlashSequenceBackend):
+    state_abi = MUSE_STATE_ABI
     _library_path = staticmethod(glimmer_library_path)
 
 

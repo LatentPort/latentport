@@ -95,8 +95,8 @@ class State:
             raise StateError("Attention tensors disagree on physical occupancy")
         physical = next(iter(lengths), self.clock)
         if not lengths and "P" in shapes:
-            from ._models import GLIMMER_GGUF_ABI, QWEN4_GGUF_ABI
-            if self.identity.state_abi in (GLIMMER_GGUF_ABI, QWEN4_GGUF_ABI) and len(shapes["P"]) == 1:
+            from ._models import MUSE_GGUF_ABI, QWEN4_GGUF_ABI
+            if self.identity.state_abi in (MUSE_GGUF_ABI, QWEN4_GGUF_ABI) and len(shapes["P"]) == 1:
                 physical = shapes["P"][0]
         if "P" in shapes:
             if shapes["P"] != (physical,):

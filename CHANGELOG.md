@@ -1,9 +1,14 @@
 # Changelog
 
-## 0.4.18
+## 0.4.19
 
 - Add Muse Glimmer 1.5 30B text compaction through `load_model()` and `State.compact()` for BF16, NF4 and Meta's INT4 Q4_K GGUF.
 - Preserve Glimmer's sliding windows and original token positions while compacting global attention.
+
+## 0.4.18
+
+- Add LPCombine for Muse Glimmer 1.5 30B with BF16, NF4 and GGUF text execution.
+- Add a trained readout shared by the BF16 and NF4 first-layer value caches.
 
 ## 0.4.17
 

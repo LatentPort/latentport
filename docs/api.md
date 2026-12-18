@@ -316,11 +316,17 @@ replayed token count. It round-trips via `State.save()`. The resulting
 state can be queried, continued or forked. Compaction remains available on
 backends that expose the attention tensors required by LPCompact.
 
-The Qwen4-35B-A3B profile uses `backend="bf16"` and the `latentport[qwen4]`
-extra. Its learned readout reconstructs the right-hand tokens from the
-native, dense attention cache. An independently captured right-hand state
-from `model.live()` works with `method="cache"` at native positions.
-The other six profiles accept `backend="bf16"`, `"nf4"` or `"gguf"`.
+All LPCombine profiles accept `backend="bf16"`, `"nf4"` or `"gguf"`.
+For Muse Glimmer 1.5 30B, install `latentport[muse]` for BF16 or GGUF
+and `latentport[muse-nf4]` for NF4. Load `latentport/LPCombine-Muse-Glimmer-1.5-30B`.
+The trained BF16 and NF4 readout uses the first layer's values while the
+right state fits in the sliding cache. Longer right states and GGUF use
+the input embeddings saved at capture. GGUF takes a local `model_path`
+and uses llama.cpp b12977.
+
+The Qwen4-35B-A3B profile uses the `latentport[qwen4]`, `latentport[qwen4-nf4]`
+or `latentport[qwen4-gguf]` extra. Its learned readout supports earlier
+BF16 states with a dense attention cache.
 Loading an LPCombine alias resolves the profile's Hub `config.json`. The
 runtime checks its base checkpoint pin and can use the packaged profile
 when the Hub is unreachable.

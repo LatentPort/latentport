@@ -2,7 +2,7 @@
   "name": "LPCompact-Muse-Glimmer-1.5-30B",
   "version": "0.1",
   "repo_id": "latentport/LPCompact-Muse-Glimmer-1.5-30B",
-  "revision": "bb290151e68818d9656eb86bd4c4d6e4ae0c5bd4",
+  "revision": "4acb3841a0497bbf7a28991f786ab81d6bf3dae6",
   "filename": "model.safetensors",
   "sha256": "e1478f118fd12de2a787c9e6831f50c99073bd67ef6ea911977c67f0bdcd8783",
   "base_model": "meta-models/Muse-Glimmer-1.5-30B",

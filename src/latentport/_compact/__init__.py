@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from ..errors import CapabilityError, StateError
 from .._models import (
-    FLASH_ABI, FLASH_NEXT, GEMMA, GEMMA_ABI, GLIMMER, GLIMMER_ABI, GLIMMER_GGUF_ABI,
+    FLASH_ABI, FLASH_NEXT, GEMMA, GEMMA_ABI, MUSE, MUSE_ABI, MUSE_GGUF_ABI,
     MODEL_REVISIONS, QWEN3, QWEN3_ABI, QWEN4, QWEN4_ABI, QWEN4_GGUF_ABI, model_geometry,
 )
 from ..identity import CompactionInfo
@@ -31,10 +31,10 @@ def compact(state, *, ratio=8, force=False, allow_unqualified=False):
     require_weights(state.identity, allow_unqualified=allow_unqualified)
     if repo == QWEN4 and state.identity.state_abi == QWEN4_GGUF_ABI and state.identity.backend == "gguf":
         return _compact_sequence(state, ratio, force)
-    if repo == GLIMMER:
-        if state.identity.backend == "gguf" and state.identity.state_abi == GLIMMER_GGUF_ABI:
+    if repo == MUSE:
+        if state.identity.backend == "gguf" and state.identity.state_abi == MUSE_GGUF_ABI:
             return _compact_sequence(state, ratio, force)
-        if state.identity.backend not in ("bf16", "nf4") or state.identity.state_abi != GLIMMER_ABI:
+        if state.identity.backend not in ("bf16", "nf4") or state.identity.state_abi != MUSE_ABI:
             raise CapabilityError("Muse Glimmer requires its complete sliding and global attention state")
     is_flash = repo == FLASH_NEXT
     if is_flash and (state.identity.state_abi != FLASH_ABI or state.identity.backend != "bf16"):
@@ -45,7 +45,7 @@ def compact(state, *, ratio=8, force=False, allow_unqualified=False):
         raise CapabilityError("Qwen3 requires its complete BF16 attention state")
     if repo == GEMMA and (state.identity.state_abi != GEMMA_ABI or state.identity.backend != "bf16"):
         raise CapabilityError("Gemma 4 requires its complete BF16 sliding and global attention state")
-    if repo not in (QWEN4, QWEN3, GEMMA, GLIMMER, FLASH_NEXT) and state.identity.state_abi not in ("qwen3.5.complete-hybrid.v1",
+    if repo not in (QWEN4, QWEN3, GEMMA, MUSE, FLASH_NEXT) and state.identity.state_abi not in ("qwen3.5.complete-hybrid.v1",
                                         "llama.cpp.b19cbe9.qwen3.5.complete-hybrid.bf16.v2"):
         raise CapabilityError("LPCompact requires a supported complete hybrid-state layout")
     from .._reference.native import validate_components
@@ -108,7 +108,7 @@ def _compact_sequence(state, ratio, force):
     from .weights import score
 
     repo = state.identity.repo_id
-    if repo == GLIMMER:
+    if repo == MUSE:
         from .._native.glimmer_state import KV_LAYERS, GlimmerArchive as SequenceArchive
     else:
         from .._native.qwen4_state import KV_LAYERS, SequenceArchive
@@ -149,7 +149,7 @@ def _compact_sequence(state, ratio, force):
     retained = len(indices)
     kv_bytes = sum(rows.data.nbytes for rows in (*archive.attention.keys, *archive.attention.values))
     local = 0
-    if repo == GLIMMER:
+    if repo == MUSE:
         local = sum(rows.data.nbytes for rows in (*archive.sliding.keys, *archive.sliding.values))
     info = CompactionInfo("LPCompact", "0.1", ratio, physical, retained, state.clock, kv_bytes + local,
                           kv_bytes // physical * retained + local, perf_counter() - started,

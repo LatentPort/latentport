@@ -1,11 +1,18 @@
-"""Gemma 4 text tokenizer and full/sliding attention backend."""
+"""Complete global and sliding KV state for standalone text models."""
+
 import re
+
+import torch
+from transformers import AutoTokenizer, DynamicCache
 
 from .._models import GEMMA_ABI
 from ..codec import Codec, TokenRecord
-from ..errors import CompatibilityError
-from .attention import AttentionBackend
+from ..errors import CapabilityError, CompatibilityError, StateError
+from ..state import State
+from .bf16 import BF16Backend
 from .gemma_decoder import Decoder
+from .live import LiveCache, LiveDecode
+from .native import KERNEL_LOCK
 
 
 class GemmaCodec(Codec):
@@ -36,10 +43,107 @@ class GemmaCodec(Codec):
         return TokenRecord(text, decoded, ids, tuple(spans))
 
 
-class GemmaBackend(AttentionBackend):
-    state_abi = GEMMA_ABI
-    decoder = Decoder
-    codec_type = GemmaCodec
+class SlidingLive(LiveCache):
+    new_cache = staticmethod(lambda config: DynamicCache(config=config))
+
+    @property
+    def physical(self):
+        return self.cache.get_seq_length(self.geometry["types"].index("full_attention"))
+
+    @torch.inference_mode()
+    def _append(self, ids):
+        if self.failed or self.cache is None or not ids:
+            raise StateError("Append requires an open cache and nonempty input")
+        self.backend.options.check(self.clock, self.physical, len(ids))
+        try:
+            self.terminal = self.model.step(ids, self.cache, self.clock).contiguous()
+            if self.positions is not None:
+                more = torch.arange(self.clock, self.clock + len(ids), device=self.positions.device)
+                self.positions = torch.cat((self.positions, more))
+            self.clock += len(ids)
+            return self.model.logits(self.terminal)[:, -1]
+        except BaseException:
+            self.failed = True
+            raise
+
+
+class SlidingDecode(LiveDecode):
+    @torch.inference_mode()
+    def __init__(self, live):
+        self.live = live
+        self.logits = live.model.logits(live.terminal)[:, -1]
+
+
+class SlidingBackend(BF16Backend):
+    copy_on_write = True
+
+    def _model(self, identity):
+        side = self._side(identity)
+        with KERNEL_LOCK:
+            if side not in self._models:
+                self._models[side] = self.decoder_type(self._path(side), self.device, options=self.options,
+                                                       nf4=self.name == "nf4")
+        return self._models[side]
+
+    def codec(self, identity):
+        side = self._side(identity)
+        if side not in self._codecs:
+            tok = AutoTokenizer.from_pretrained(
+                self._path(side, metadata_only=True), local_files_only=True
+            )
+            self._codecs[side] = self.codec_type(tok, self.specs[side].get("template_kwargs"))
+        return self._codecs[side]
+
+    def _extract(self, model, cache, terminal):
+        values = {"H": terminal}
+        for i, kind in enumerate(model.cfg.layer_types):
+            prefix = "S" if kind == "sliding_attention" else ""
+            values[f"{prefix}K.{i}"] = cache.layers[i].keys
+            values[f"{prefix}V.{i}"] = cache.layers[i].values
+        return values
+
+    def _cache(self, model, values, clock):
+        cache = DynamicCache(config=model.cfg)
+        for i, kind in enumerate(model.cfg.layer_types):
+            sliding = kind == "sliding_attention"
+            prefix = "S" if sliding else ""
+            layer = cache.layers[i]
+            layer.keys, layer.values = values[f"{prefix}K.{i}"], values[f"{prefix}V.{i}"]
+            layer.dtype, layer.device, layer.is_initialized = layer.keys.dtype, layer.keys.device, True
+            if sliding:
+                layer.cumulative_length = clock
+        return cache
+
+    def live(self, identity, state=None):
+        return SlidingLive(self, identity, state)
+
+    def _run(self, identity, values, clock, ids):
+        parent = (
+            State(identity, clock, "context_ready", "install", _components=values)
+            if values is not None
+            else None
+        )
+        with SlidingLive(self, identity, parent, _owned=True) as live:
+            live.append(ids)
+            return live.snapshot(release=True)._read_tensors()
 
     def eos_ids(self, identity):
-        return frozenset((1, 106))
+        return self.stop_ids
+
+    @torch.inference_mode()
+    def first_logits(self, identity, components, clock):
+        self.validate(components, clock, self._side(identity))
+        return self._model(identity).logits(components["H"])[:, -1]
+
+    def begin_decode(self, identity, components, clock, *, mtp=False):
+        if mtp:
+            raise CapabilityError("This text decoder disables MTP")
+        parent = State(identity, clock, "answer_ready", "decode", _components=components)
+        return SlidingDecode(SlidingLive(self, identity, parent, _owned=True))
+
+
+class GemmaBackend(SlidingBackend):
+    state_abi = GEMMA_ABI
+    decoder_type = Decoder
+    codec_type = GemmaCodec
+    stop_ids = frozenset((1, 106))

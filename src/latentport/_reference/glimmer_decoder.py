@@ -49,7 +49,7 @@ class Decoder:
 
         self.host = {}
         # Leave space for embeddings, untied output weights, KV and chunk scratch.
-        keep = max(0, int((torch.cuda.mem_get_info(self.device)[0] / 2**30 - 16) / .91))
+        keep = max(1, int((torch.cuda.mem_get_info(self.device)[0] / 2**30 - 16) / .91))
         if nf4:
             from .nf4 import quantized_linear
             keep = len(self.text.layers)

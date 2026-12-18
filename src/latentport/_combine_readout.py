@@ -29,7 +29,7 @@ def _readout(repo, override):
                                cache_dir=bulk_home() / "huggingface")
     tensors = load_file(str(verified(path, spec)), device="cpu")
     geometry = model_geometry(repo)
-    hidden = geometry["hidden"]
+    hidden = spec.get("projection_dimension", geometry["hidden"])
     width = spec.get("feature_dimension", 2 * geometry["kv_heads"] * geometry["head_dim"])
     if set(tensors) != {"weight", "bias"} or tensors["weight"].shape != (width, hidden) or tensors["bias"].shape != (hidden,):
         raise CompatibilityError("LPCombine readout has unexpected tensor shapes")

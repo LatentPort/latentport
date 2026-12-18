@@ -92,7 +92,7 @@ class Codec:
                                      clean_up_tokenization_spaces=False)
 
 
-class GlimmerCodec(Codec):
+class MuseCodec(Codec):
     initial_bos_id = 200000
     turn_end_text = "<|eot|>"
 

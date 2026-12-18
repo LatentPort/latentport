@@ -1,0 +1,47 @@
+{
+  "base_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+  "gpu": "NVIDIA L40S",
+  "seed": 57193,
+  "objective": "symmetric contrastive retrieval on paired BF16 and NF4 value projections",
+  "steps": 384,
+  "batch_size": 1024,
+  "training_vocabulary": 195832,
+  "held_out_tokens": 4096,
+  "task_tokens_excluded": 72,
+  "held_out_top1": {
+    "bf16": 4096,
+    "nf4": 4096,
+    "nf4_to_bf16": 4096
+  },
+  "losses": [
+    {
+      "step": 1,
+      "loss": 0.017754647880792618
+    },
+    {
+      "step": 65,
+      "loss": 0.010093524120748043
+    },
+    {
+      "step": 129,
+      "loss": 0.009828975424170494
+    },
+    {
+      "step": 193,
+      "loss": 0.009696317836642265
+    },
+    {
+      "step": 257,
+      "loss": 0.009787832386791706
+    },
+    {
+      "step": 321,
+      "loss": 0.009616892784833908
+    },
+    {
+      "step": 384,
+      "loss": 0.00971442274749279
+    }
+  ],
+  "sha256": "6a11225d690790fdce65e518a7536109eb492cf0f47daa909a72782e63bdd582"
+}

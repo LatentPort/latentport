@@ -7,7 +7,7 @@ torch = pytest.importorskip("torch")
 
 from latentport import ModelIdentity, State, load_model
 from latentport._compact import weights
-from latentport._models import GLIMMER, GLIMMER_ABI, GLIMMER_GGUF_ABI, MODEL_REVISIONS, model_geometry
+from latentport._models import MUSE, MUSE_ABI, MUSE_GGUF_ABI, MODEL_REVISIONS, model_geometry
 from latentport.errors import CompatibilityError, StateError
 
 
@@ -18,7 +18,7 @@ def test_native_limits(tmp_path, monkeypatch, limit):
         (tmp_path / name).write_bytes(b"test")
     monkeypatch.setattr("latentport.hub.model_snapshot", lambda *args, **kwargs: tmp_path)
     monkeypatch.setattr("latentport._dependencies.require_backend", lambda *args, **kwargs: None)
-    with load_model(GLIMMER, model_path=tmp_path, max_logical_positions=limit, max_kv_positions=8192) as model:
+    with load_model(MUSE, model_path=tmp_path, max_logical_positions=limit, max_kv_positions=8192) as model:
         opts = model.backend.options
         assert opts.logical_limit == (limit or 1048576)
         assert opts.position_policy == "default"
@@ -28,7 +28,7 @@ def test_native_limits(tmp_path, monkeypatch, limit):
         with pytest.raises(StateError, match="Logical"):
             opts.check(opts.logical_limit, 8191, 1)
     with pytest.raises(CompatibilityError):
-        load_model(GLIMMER, position_policy="yarn4")
+        load_model(MUSE, position_policy="yarn4")
 
 
 def test_native_context_and_gguf_loader(tmp_path, monkeypatch):
@@ -37,25 +37,25 @@ def test_native_context_and_gguf_loader(tmp_path, monkeypatch):
     path.write_bytes(b"GGUF")
     monkeypatch.setattr("latentport.hub.model_snapshot", lambda *args, **kwargs: tmp_path)
     monkeypatch.setattr("latentport._dependencies.require_backend", lambda *args, **kwargs: None)
-    with load_model(GLIMMER, backend="gguf", model_path=path) as model:
-        assert model.identity.state_abi == GLIMMER_GGUF_ABI
+    with load_model(MUSE, backend="gguf", model_path=path) as model:
+        assert model.identity.state_abi == MUSE_GGUF_ABI
         assert model.backend.context.logical_limit == 1_048_576
         assert model.backend.options.context_size == 66_560
     with pytest.raises(CompatibilityError):
-        load_model(GLIMMER, max_logical_positions=1_048_577)
+        load_model(MUSE, max_logical_positions=1_048_577)
 
 
 def identity(backend):
-    rev = MODEL_REVISIONS[GLIMMER]
+    rev = MODEL_REVISIONS[MUSE]
     native = backend == "gguf"
-    return ModelIdentity(GLIMMER, rev, backend, backend + ":" + rev, rev, "template",
-                         GLIMMER_GGUF_ABI if native else GLIMMER_ABI)
+    return ModelIdentity(MUSE, rev, backend, backend + ":" + rev, rev, "template",
+                         MUSE_GGUF_ABI if native else MUSE_ABI)
 
 
 @pytest.mark.parametrize("backend", ["bf16", "nf4"])
 def test_only_global_layers_shrink(monkeypatch, backend):
     n = 2081
-    geo = model_geometry(GLIMMER)
+    geo = model_geometry(MUSE)
     values = {"H": torch.zeros(1, 1, geo["hidden"], dtype=torch.bfloat16)}
     for i, kind in enumerate(geo["types"]):
         local = kind == "sliding_attention"
@@ -107,7 +107,7 @@ def test_decoder_matches_transformers_across_window():
     pytest.importorskip("transformers.models.muse_glimmer")
     from transformers import DynamicCache, MuseGlimmerTextConfig
     from latentport._reference.glimmer_decoder import Decoder, muse
-    from latentport._reference.glimmer import GlimmerBackend
+    from latentport._reference.muse import MuseBackend
     cfg = MuseGlimmerTextConfig(
         num_hidden_layers=2, layer_types=["sliding_attention", "full_attention"],
         layer_rope_theta=[500000.0, 0], hidden_size=32, intermediate_size=64, head_dim=16,
@@ -125,7 +125,7 @@ def test_decoder_matches_transformers_across_window():
     d.step(tokens[:12], cache, 0)
     hidden = d.step(tokens[12:], cache, 12)
     torch.testing.assert_close(hidden, expected.last_hidden_state[:, -1:], atol=0.04, rtol=0.04)
-    backend = GlimmerBackend.__new__(GlimmerBackend)
+    backend = MuseBackend.__new__(MuseBackend)
     values = backend._extract(d, cache, hidden)
     for key in ("K.1", "V.1"):
         values[key] = values[key][:, :, -4:]

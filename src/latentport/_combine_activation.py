@@ -73,9 +73,13 @@ class _GGUFEmbeddingRows:
                                          if tensor.name == "token_embd.weight"), None)
                     if self._tensor is not None:
                         break
-                if self._tensor is None or self._tensor.data.ndim != 2 or self._tensor.shape[0] < CHANNELS:
+                if (self._tensor is None or self._tensor.data.ndim < 2
+                        or any(size != 1 for size in self._tensor.data.shape[:-2])
+                        or self._tensor.shape[0] < CHANNELS):
                     raise CompatibilityError("The GGUF checkpoint has no supported input embedding tensor")
             tensor = self._tensor
+        # Muse GGUF pads the embedding matrix with two singleton dimensions.
+        matrix = tensor.data.reshape(tensor.data.shape[-2:])
         block, block_bytes = GGML_QUANT_SIZES[tensor.tensor_type]
         if tensor.data.dtype != np.uint8:
             block_bytes = block
@@ -87,7 +91,7 @@ class _GGUFEmbeddingRows:
             for start in bands:
                 first_block, offset = divmod(start, block)
                 end_block = (start + band_width + block - 1) // block
-                data = tensor.data[ids, first_block * block_bytes:end_block * block_bytes]
+                data = matrix[ids, first_block * block_bytes:end_block * block_bytes]
                 rows.append(dequantize(data, tensor.tensor_type)[:, offset:offset + band_width])
         except (NotImplementedError, ValueError) as exc:
             raise CompatibilityError(f"Cannot read input embeddings in GGUF type {tensor.tensor_type.name}") from exc
