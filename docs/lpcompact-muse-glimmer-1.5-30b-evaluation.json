@@ -1,0 +1,58 @@
+{
+  "base_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+  "selector_sha256": "e1478f118fd12de2a787c9e6831f50c99073bd67ef6ea911977c67f0bdcd8783",
+  "ratio": 8,
+  "by_task": {
+    "repository_tools": {
+      "total": 32,
+      "full": 32,
+      "compact": 32,
+      "retained": 32
+    },
+    "changing_decisions": {
+      "total": 32,
+      "full": 32,
+      "compact": 32,
+      "retained": 32
+    },
+    "structured_records": {
+      "total": 32,
+      "full": 32,
+      "compact": 32,
+      "retained": 32
+    },
+    "distributed_documents": {
+      "total": 32,
+      "full": 20,
+      "compact": 22,
+      "retained": 18
+    }
+  },
+  "by_length": {
+    "65536": {
+      "total": 64,
+      "full": 57,
+      "compact": 57,
+      "retained": 56
+    },
+    "131072": {
+      "total": 64,
+      "full": 59,
+      "compact": 61,
+      "retained": 58
+    }
+  },
+  "base_model": "meta-models/Muse-Glimmer-1.5-30B",
+  "training": {
+    "record_histories": 16,
+    "record_updates": 256,
+    "utility_histories": 32,
+    "utility_updates": 1024,
+    "utility_history_tokens": [
+      16384,
+      32768,
+      65536,
+      131072
+    ]
+  }
+}

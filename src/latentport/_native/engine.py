@@ -16,7 +16,7 @@ from time import perf_counter
 from ..errors import CapabilityError, CompatibilityError, StateError
 from .._reference.native import _geometry, validate_components
 from .._positions import physical_length
-from ..context import ContextOptions, Qwen4ContextOptions
+from ..context import ContextOptions, GlimmerContextOptions, Qwen4ContextOptions
 from .._tokens import token_ids
 
 
@@ -52,6 +52,13 @@ class NativeOptions:
     @property
     def logical_limit(self):
         return self.context_options.logical_limit
+
+
+@dataclass(frozen=True)
+class GlimmerNativeOptions(NativeOptions):
+    @property
+    def context_options(self):
+        return GlimmerContextOptions(self.position_policy, self.physical_limit, self.max_logical_positions)
 
 
 @dataclass(frozen=True)

@@ -85,6 +85,21 @@ class ContextOptions:
 
 
 @dataclass(frozen=True, slots=True)
+class GlimmerContextOptions(ContextOptions):
+    physical_limit: int = 1048576
+    native_positions: int = 1048576
+
+    @property
+    def max_physical_positions(self):
+        return self.native_positions
+
+    def record(self):
+        return dict(position_policy=self.position_policy, native_positions=self.native_positions,
+                    logical_limit=self.logical_limit, physical_limit=self.physical_limit,
+                    execution="muse-glimmer.sliding-rope-global-nope.v1")
+
+
+@dataclass(frozen=True, slots=True)
 class Qwen4ContextOptions(ContextOptions):
     physical_limit: int = QWEN4_NATIVE_POSITIONS
     native_positions: int = QWEN4_NATIVE_POSITIONS

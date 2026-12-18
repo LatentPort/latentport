@@ -10,6 +10,9 @@ QWEN4_GGUF_ABI = "llama.cpp.b12977.qwen4.sequence.v1"
 QWEN36 = "Qwen/Qwen3.6-35B-A3B"
 QWEN3 = "Qwen/Qwen3-14B"
 QWEN3_ABI = "qwen3.complete-attention-text.v1"
+GLIMMER = "meta-models/Muse-Glimmer-1.5-30B"
+GLIMMER_ABI = "muse-glimmer.sliding-global-text.v1"
+GLIMMER_GGUF_ABI = "llama.cpp.b12977.muse-glimmer.sequence.v1"
 GEMMA = "google/gemma-4-31B-it"
 GEMMA_ABI = "gemma4.sliding-global-text.v1"
 
@@ -19,6 +22,7 @@ def feature_layers(repo):
 
 
 MODEL_REVISIONS = {
+    GLIMMER: "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
     QWEN4: "849378c8db0d4537b7c6731738147378729d8920",
     QWEN36: "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
     QWEN3: "40c069824f4251a91eefaf281ebe4c544efd3e18",
@@ -31,6 +35,8 @@ MODEL_REVISIONS = {
 
 
 def native_positions(repo):
+    if repo == GLIMMER:
+        return 1048576
     if repo == QWEN4:
         return QWEN4_NATIVE_POSITIONS
     return 40960 if repo == QWEN3 else NATIVE_POSITIONS
@@ -52,6 +58,10 @@ def model_geometry(repo):
         }
     if repo == QWEN3:
         return dict(types=["full_attention"] * 40, hidden=5120, kv_heads=8, head_dim=128, minimum_context=32768)
+    if repo == GLIMMER:
+        return dict(types=(["sliding_attention"] * 3 + ["full_attention"]) * 13,
+                    hidden=6656, kv_heads=2, head_dim=128, sliding_window=2048,
+                    sliding_heads=2, sliding_dim=128)
     if repo == GEMMA:
         return dict(types=(["sliding_attention"] * 5 + ["full_attention"]) * 10,
                     hidden=5376, kv_heads=4, head_dim=512, sliding_window=1024,

@@ -20,6 +20,8 @@ assert "Qwen/Qwen3.8-Flash-Next" in MODEL_REVISIONS
 assert "Qwen/Qwen3-14B" in MODEL_REVISIONS
 assert "Qwen/Qwen3.6-35B-A3B" in MODEL_REVISIONS
 assert "Qwen/Qwen4-35B-A3B" in MODEL_REVISIONS
+assert "meta-models/Muse-Glimmer-1.5-30B" in MODEL_REVISIONS
+assert files("latentport").joinpath("configs/lpcompact-muse-glimmer-1.5-30b.json").is_file()
 assert files("latentport").joinpath("configs/lpcompact-qwen4-35b-a3b.json").is_file()
 assert files("latentport").joinpath("configs/lpcompact-qwen3.6-35b-a3b.json").is_file()
 assert files("latentport").joinpath("configs/lpcompact-qwen3-14b.json").is_file()

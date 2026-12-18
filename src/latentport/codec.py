@@ -92,6 +92,23 @@ class Codec:
                                      clean_up_tokenization_spaces=False)
 
 
+class GlimmerCodec(Codec):
+    initial_bos_id = 200000
+    turn_end_text = "<|eot|>"
+
+    @property
+    def chat_eos_id(self):
+        return int(self.tokenizer.convert_tokens_to_ids(self.turn_end_text))
+
+    def render(self, messages, *, generation_prompt):
+        record = super().render(messages, generation_prompt=generation_prompt)
+        if generation_prompt:
+            # Choose the direct user-facing recipient before decoding. The bare
+            # assistant prefix can also continue into private reasoning or tools.
+            return self.record(record.rendered_text + " to=user<|message|>")
+        return record
+
+
 def _byte_operations(a: bytes, b: bytes) -> list[tuple[str, int, int, int, int]]:
     prefix = 0
     while prefix < min(len(a), len(b)) and a[prefix] == b[prefix]:

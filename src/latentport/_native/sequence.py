@@ -9,7 +9,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from .engine import Library, library_path
-from .._models import FLASH_NEXT, GEMMA, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
+from .._models import FLASH_NEXT, GEMMA, GLIMMER, GLIMMER_GGUF_ABI, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
 from .._tokens import token_ids
 from ..context import execution_weights
 from ..errors import CapabilityError, CompatibilityError, StateError
@@ -20,10 +20,11 @@ STATE_ABI = "llama.cpp.b19cbe9.sequence.v1"
 FLASH_STATE_ABI = "llama.cpp.b12503.sequence.v1"
 QWEN4_STATE_ABI = QWEN4_GGUF_ABI
 STOCK_RUNTIMES = {
+    GLIMMER: ("Muse Glimmer", "b12977", b"1579b0254", GLIMMER_GGUF_ABI),
     FLASH_NEXT: ("Flash-Next", "b12503", b"4577932fa", FLASH_STATE_ABI),
     QWEN4: ("Qwen4", "b12977", b"1579b0254", QWEN4_STATE_ABI),
 }
-ARCHITECTURES = {FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
+ARCHITECTURES = {GLIMMER: b"muse-glimmer", FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
 SHARD = re.compile(r"(.+)-(\d{5})-of-(\d{5})\.gguf")
 
 # The by-value layouts come from include/llama.h at the revision pinned in
@@ -163,6 +164,13 @@ class SequenceBackend:
         self.options, self.context = options, context
         repo = spec["repo_id"]
         self.indexed_qwen4 = repo == QWEN4
+        self.archive = None
+        if repo == GLIMMER:
+            from .glimmer_state import GlimmerArchive
+            self.archive = GlimmerArchive
+        elif self.indexed_qwen4:
+            from .qwen4_state import SequenceArchive
+            self.archive = SequenceArchive
         self.array_only = repo in STOCK_RUNTIMES
         if self.array_only:
             self.state_abi = STOCK_RUNTIMES[repo][3]
@@ -268,23 +276,22 @@ class SequenceBackend:
         else:
             import torch as data
         names = {"sequence", "logits"}
-        if self.indexed_qwen4 and "P" in values:
+        if self.archive and "P" in values:
             names.add("P")
         if (values.keys() != names or values["sequence"].dtype != data.uint8
                 or values["sequence"].ndim != 1 or not values["sequence"].shape[0]
                 or values["logits"].dtype != data.float32 or values["logits"].shape != (1, self.vocabulary)):
             raise StateError("Invalid GGUF sequence snapshot")
         physical = clock
-        if self.indexed_qwen4:
-            from .qwen4_state import SequenceArchive
-            archive = SequenceArchive(values["sequence"])
+        if self.archive:
+            archive = self.archive(values["sequence"])
             if "P" in values:
                 pos = values["P"]
                 if pos.dtype != data.int64 or not data.array_equal(archive.positions, pos):
-                    raise StateError("Qwen4 GGUF positions differ from sequence data")
+                    raise StateError("Native GGUF positions differ from sequence data")
                 physical = len(pos)
             if len(archive.positions) != physical or archive.positions.max() != clock - 1:
-                raise StateError("Qwen4 GGUF state coordinates differ from its sequence data")
+                raise StateError("Native GGUF state coordinates differ from its sequence data")
         self.check_capacity(clock, physical)
 
     def capture(self, identity, ids):
@@ -439,12 +446,11 @@ class Sequence:
             if not size or lib.llama_state_seq_get_data(self.context, address, size, 0) != size:
                 raise StateError("llama.cpp could not serialize the full sequence")
             values = {"sequence": data, "logits": logits}
-            if self.backend.indexed_qwen4:
+            if self.backend.archive:
                 import numpy as np
-                from .qwen4_state import SequenceArchive
-                positions = SequenceArchive(data).positions
+                positions = self.backend.archive(data).positions
                 if len(positions) != self.physical or positions.max() != self.clock - 1:
-                    raise StateError("Qwen4 GGUF cache occupancy differs from the continuation clock")
+                    raise StateError("Native GGUF cache occupancy differs from the continuation clock")
                 values["P"] = positions.astype(np.int64)
             return values
 

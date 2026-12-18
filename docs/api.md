@@ -151,6 +151,12 @@ Set a smaller `max_kv_positions` to bound KV occupancy for your GPU.
 Qwen4-35B-A3B GGUF uses native positions. The llama.cpp context allocation
 defaults to 66,560 KV positions and can be set with `max_kv_positions`.
 
+Muse Glimmer 1.5 uses native positions up to 1,048,576. BF16 and NF4 default to
+that capacity. GGUF allocates 66,560 positions by default. Set `max_kv_positions`
+to adjust capacity within the native range. Compaction reduces global KV occupancy
+and leaves the sliding windows intact. Text generation selects the direct user
+recipient in Meta's chat template.
+
 `state.compact(ratio=8)` is the shared learned compaction operation. Its result
 retains original absolute positions and the same logical clock. Inspect the
 actual attention sequence dimension through `state.physical_kv_length`.
