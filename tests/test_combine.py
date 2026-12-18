@@ -94,6 +94,22 @@ def test_activation_cache_round_trip_without_right_metadata(model, tmp_path):
     assert session.state is left
 
 
+@pytest.mark.parametrize("padding", [(), (1, 1)])
+def test_gguf_embedding_matrix_accepts_muse_padding(monkeypatch, padding):
+    import sys
+    import numpy as np
+    from latentport._combine_activation import _GGUFEmbeddingRows
+
+    rows = np.arange(4 * 64, dtype=np.float16).reshape(4, 64)
+    tensor = SimpleNamespace(name="token_embd.weight", tensor_type="F16", shape=(64, 4, *padding),
+                             data=rows.reshape(*padding, 4, 64))
+    gguf = SimpleNamespace(GGML_QUANT_SIZES={"F16": (1, 2)}, dequantize=lambda array, kind: array,
+                           GGUFReader=lambda path: SimpleNamespace(tensors=[tensor]))
+    monkeypatch.setitem(sys.modules, "gguf", gguf)
+    read = _GGUFEmbeddingRows(["fixture.gguf"])
+    assert np.array_equal(read(np.array([2, 1])), rows[[2, 1]])
+
+
 def test_hub_profile_manifest_and_offline_pin(tmp_path, monkeypatch):
     from huggingface_hub.errors import OfflineModeIsEnabled
     from latentport._combine import PROFILE_REPOS, load_profile
@@ -182,6 +198,7 @@ def test_cli_combines_saved_states(model, tmp_path, monkeypatch):
 @pytest.mark.parametrize("alias", [
     "LPCombine-Qwen3.5-4B", "LPCombine-Qwen3.5-9B", "LPCombine-Gemma-4-31B-it",
     "LPCombine-Qwen3-14B", "LPCombine-Qwen3.8-Flash-Next", "LPCombine-Qwen4-35B-A3B",
+    "LPCombine-Muse-Glimmer-1.5-30B",
 ])
 def test_family_profiles_join_ordered_histories(alias):
     from latentport._combine import ALIASES

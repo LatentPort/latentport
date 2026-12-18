@@ -92,6 +92,15 @@ class Codec:
                                      clean_up_tokenization_spaces=False)
 
 
+class MuseCodec(Codec):
+    initial_bos_id = 200000
+    turn_end_text = "<|eot|>"
+
+    @property
+    def chat_eos_id(self):
+        return self.tokenizer.convert_tokens_to_ids(self.turn_end_text)
+
+
 def _byte_operations(a: bytes, b: bytes) -> list[tuple[str, int, int, int, int]]:
     prefix = 0
     while prefix < min(len(a), len(b)) and a[prefix] == b[prefix]:

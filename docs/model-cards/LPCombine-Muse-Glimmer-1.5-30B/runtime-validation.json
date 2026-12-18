@@ -1,0 +1,395 @@
+{
+  "comparison": "Native append of the same independently tokenized right fragment on each backend. Exact equality is checked before and after saving, reloading and appending the suffix.",
+  "examples": [
+    {
+      "case": 1,
+      "prefix": "Complete the Python function.\n",
+      "fragment": "def sum_positive(values):\n    \"\"\"Sum only positive numbers.\"\"\"\n",
+      "suffix": "    return "
+    },
+    {
+      "case": 2,
+      "prefix": "Sana started with 18 shells.\n",
+      "fragment": "She traded 7 shells and collected 4 more.\n",
+      "suffix": "Sana now has"
+    },
+    {
+      "case": 3,
+      "prefix": "The access codes are grouped by team.\n",
+      "fragment": "\u00c9lodie belongs to team \u9ec4. Team \u9ec4 uses the code LARCH.\n",
+      "suffix": "\u00c9lodie's access code is"
+    },
+    {
+      "case": 4,
+      "prefix": "Use these facts.\n",
+      "fragment": "\u79cb\u306e\u4f1a\u8b70\u306f\u4eac\u90fd\u99c5\u306e\u5317\u5074\u3067\u958b\u304b\u308c\u307e\u3059\u3002\n",
+      "suffix": "\u4f1a\u8b70\u306e\u5834\u6240\u306f"
+    },
+    {
+      "case": 5,
+      "prefix": "Read this list.\n",
+      "fragment": " smoke",
+      "repetitions": 2051,
+      "suffix": "The last entry is"
+    }
+  ],
+  "bf16": {
+    "backend": "bf16",
+    "base_model": "meta-models/Muse-Glimmer-1.5-30B",
+    "base_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+    "state_abi": "muse-glimmer-1.5.sliding-global-text.v1",
+    "weights": "bf16-sha256:11aa9a73052634d9c1fff832b7b0b127b47871f8c48481c133bf0bc17f4be1ce",
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 12,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 2.018
+      },
+      {
+        "case": 2,
+        "right_tokens": 11,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 1.772
+      },
+      {
+        "case": 3,
+        "right_tokens": 16,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 1.798
+      },
+      {
+        "case": 4,
+        "right_tokens": 14,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 1.781
+      },
+      {
+        "case": 5,
+        "right_tokens": 2051,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 0,
+        "disk_round_trip": true,
+        "combine_seconds": 4.398
+      }
+    ],
+    "device": "NVIDIA L40S"
+  },
+  "nf4": {
+    "backend": "nf4",
+    "base_model": "meta-models/Muse-Glimmer-1.5-30B",
+    "base_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+    "state_abi": "muse-glimmer-1.5.sliding-global-text.v1",
+    "weights": "nf4-sha256:11aa9a73052634d9c1fff832b7b0b127b47871f8c48481c133bf0bc17f4be1ce:execution:aada7fe73a3ca18d0a0a116e5df08d793e47eb3c00005ed79026e383510f713d",
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 12,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 0.411
+      },
+      {
+        "case": 2,
+        "right_tokens": 11,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 0.111
+      },
+      {
+        "case": 3,
+        "right_tokens": 16,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 0.111
+      },
+      {
+        "case": 4,
+        "right_tokens": 14,
+        "recovery": "trained_readout",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 0.11
+      },
+      {
+        "case": 5,
+        "right_tokens": 2051,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 0,
+        "disk_round_trip": true,
+        "combine_seconds": 0.845
+      }
+    ],
+    "device": "NVIDIA L40S",
+    "nf4_projections": 416
+  },
+  "gguf": {
+    "backend": "gguf",
+    "base_model": "meta-models/Muse-Glimmer-1.5-30B",
+    "base_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+    "state_abi": "llama.cpp.b12977.muse-glimmer.sequence.v1",
+    "weights": "gguf-sha256:46f1b94507d91fe7ffe943504e99e6c82dd763ba7cb380de85d9f6cbca16719a",
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 12,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 2.731
+      },
+      {
+        "case": 2,
+        "right_tokens": 11,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 1.414
+      },
+      {
+        "case": 3,
+        "right_tokens": 16,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 1.54
+      },
+      {
+        "case": 4,
+        "right_tokens": 14,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 1.746
+      }
+    ],
+    "device": "CPU",
+    "gguf_repo": "ggml-org/Muse-Glimmer-1.5-30B-GGUF",
+    "quantization": "Q4_K_M",
+    "gguf_revision": "4d7120d7c9272fb8b6a99856c30d1a551dcbc2aa",
+    "llama_cpp": "b12977"
+  },
+  "gguf-cuda": {
+    "backend": "gguf",
+    "base_model": "meta-models/Muse-Glimmer-1.5-30B",
+    "base_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+    "state_abi": "llama.cpp.b12977.muse-glimmer.sequence.v1",
+    "weights": "gguf-sha256:46f1b94507d91fe7ffe943504e99e6c82dd763ba7cb380de85d9f6cbca16719a",
+    "cases": [
+      {
+        "case": 1,
+        "right_tokens": 12,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 1.251
+      },
+      {
+        "case": 2,
+        "right_tokens": 11,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 0.073
+      },
+      {
+        "case": 3,
+        "right_tokens": 16,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 0.073
+      },
+      {
+        "case": 4,
+        "right_tokens": 14,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 5,
+        "disk_round_trip": true,
+        "combine_seconds": 0.072
+      },
+      {
+        "case": 5,
+        "right_tokens": 2051,
+        "recovery": "input_embeddings",
+        "no_right_token_metadata": true,
+        "exact_tokens": true,
+        "exact_native_logits": true,
+        "exact_resumed_logits": true,
+        "exact_generated_tokens": 0,
+        "disk_round_trip": true,
+        "combine_seconds": 1.271
+      }
+    ],
+    "device": "NVIDIA L40S",
+    "gguf_repo": "ggml-org/Muse-Glimmer-1.5-30B-GGUF",
+    "quantization": "Q4_K_M",
+    "gguf_revision": "4d7120d7c9272fb8b6a99856c30d1a551dcbc2aa",
+    "llama_cpp": "b12977"
+  },
+  "nf4_tasks_xhigh": [
+    {
+      "task": "lookup",
+      "expected": "cedar",
+      "answer_correct": false,
+      "max_new_tokens": 1024,
+      "generation_length": 1024,
+      "exact_native_generation": true,
+      "completed": false,
+      "reasoning_effort": "xhigh",
+      "prefix": "Nora belongs to team X.\n",
+      "fragment": "Team X uses the passcode cedar.\n",
+      "question": "What is Nora's team passcode? Reply with the single word."
+    },
+    {
+      "task": "arithmetic",
+      "expected": "21",
+      "answer_correct": true,
+      "max_new_tokens": 1024,
+      "generation_length": 125,
+      "exact_native_generation": true,
+      "completed": true,
+      "reasoning_effort": "xhigh",
+      "prefix": "Eva had 17 red and 5 green marbles.\n",
+      "fragment": "Eva gave away 3 red marbles and got 2 blue ones.\n",
+      "question": "How many marbles does Eva have now? Reply with just the number."
+    },
+    {
+      "task": "code",
+      "expected": "22",
+      "answer_correct": true,
+      "max_new_tokens": 1024,
+      "generation_length": 145,
+      "exact_native_generation": true,
+      "completed": true,
+      "reasoning_effort": "xhigh",
+      "prefix": "Use this Python definition.\ndef f(x):\n    return x ** 2 + 1\n",
+      "fragment": "result = f(4) + f(2)\n",
+      "question": "What is the value of result? Reply with just the integer."
+    }
+  ],
+  "nf4_tasks_low": [
+    {
+      "task": "lookup",
+      "expected": "cedar",
+      "answer_correct": true,
+      "max_new_tokens": 1024,
+      "reasoning_effort": "low",
+      "generation_length": 129,
+      "exact_native_generation": true,
+      "completed": true,
+      "prefix": "Nora belongs to team X.\n",
+      "fragment": "Team X uses the passcode cedar.\n",
+      "question": "What is Nora's team passcode? Reply with the single word."
+    },
+    {
+      "task": "arithmetic",
+      "expected": "21",
+      "answer_correct": true,
+      "max_new_tokens": 1024,
+      "reasoning_effort": "low",
+      "generation_length": 83,
+      "exact_native_generation": true,
+      "completed": true,
+      "prefix": "Eva had 17 red and 5 green marbles.\n",
+      "fragment": "Eva gave away 3 red marbles and got 2 blue ones.\n",
+      "question": "How many marbles does Eva have now? Reply with just the number."
+    },
+    {
+      "task": "code",
+      "expected": "22",
+      "answer_correct": true,
+      "max_new_tokens": 1024,
+      "reasoning_effort": "low",
+      "generation_length": 57,
+      "exact_native_generation": true,
+      "completed": true,
+      "prefix": "Use this Python definition.\ndef f(x):\n    return x ** 2 + 1\n",
+      "fragment": "result = f(4) + f(2)\n",
+      "question": "What is the value of result? Reply with just the integer."
+    }
+  ]
+}

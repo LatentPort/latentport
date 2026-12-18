@@ -1,4 +1,4 @@
-"""Complete Gemma 4 global and sliding KV state for standalone BF16 text."""
+"""Complete global and sliding KV state for standalone text models."""
 
 import re
 
@@ -43,17 +43,17 @@ class GemmaCodec(Codec):
         return TokenRecord(text, decoded, ids, tuple(spans))
 
 
-class GemmaLive(LiveCache):
+class SlidingLive(LiveCache):
     new_cache = staticmethod(lambda config: DynamicCache(config=config))
 
     @property
     def physical(self):
-        return self.cache.get_seq_length(5)
+        return self.cache.get_seq_length(self.geometry["types"].index("full_attention"))
 
     @torch.inference_mode()
     def _append(self, ids):
         if self.failed or self.cache is None or not ids:
-            raise StateError("Gemma append requires an open cache and nonempty input")
+            raise StateError("Append requires an open cache and nonempty input")
         self.backend.options.check(self.clock, self.physical, len(ids))
         try:
             self.terminal = self.model.step(ids, self.cache, self.clock).contiguous()
@@ -67,23 +67,22 @@ class GemmaLive(LiveCache):
             raise
 
 
-class GemmaDecode(LiveDecode):
+class SlidingDecode(LiveDecode):
     @torch.inference_mode()
     def __init__(self, live):
         self.live = live
         self.logits = live.model.logits(live.terminal)[:, -1]
 
 
-class GemmaBackend(BF16Backend):
-    state_abi = GEMMA_ABI
+class SlidingBackend(BF16Backend):
     copy_on_write = True
 
     def _model(self, identity):
         side = self._side(identity)
         with KERNEL_LOCK:
             if side not in self._models:
-                self._models[side] = Decoder(self._path(side), self.device, options=self.options,
-                                             nf4=self.name == "nf4")
+                self._models[side] = self.decoder_type(self._path(side), self.device, options=self.options,
+                                                       nf4=self.name == "nf4")
         return self._models[side]
 
     def codec(self, identity):
@@ -92,7 +91,7 @@ class GemmaBackend(BF16Backend):
             tok = AutoTokenizer.from_pretrained(
                 self._path(side, metadata_only=True), local_files_only=True
             )
-            self._codecs[side] = GemmaCodec(tok, self.specs[side].get("template_kwargs"))
+            self._codecs[side] = self.codec_type(tok, self.specs[side].get("template_kwargs"))
         return self._codecs[side]
 
     def _extract(self, model, cache, terminal):
@@ -116,7 +115,7 @@ class GemmaBackend(BF16Backend):
         return cache
 
     def live(self, identity, state=None):
-        return GemmaLive(self, identity, state)
+        return SlidingLive(self, identity, state)
 
     def _run(self, identity, values, clock, ids):
         parent = (
@@ -124,12 +123,12 @@ class GemmaBackend(BF16Backend):
             if values is not None
             else None
         )
-        with GemmaLive(self, identity, parent, _owned=True) as live:
+        with SlidingLive(self, identity, parent, _owned=True) as live:
             live.append(ids)
             return live.snapshot(release=True)._read_tensors()
 
     def eos_ids(self, identity):
-        return frozenset((1, 106))
+        return self.stop_ids
 
     @torch.inference_mode()
     def first_logits(self, identity, components, clock):
@@ -138,6 +137,13 @@ class GemmaBackend(BF16Backend):
 
     def begin_decode(self, identity, components, clock, *, mtp=False):
         if mtp:
-            raise CapabilityError("Gemma text execution disables MTP")
+            raise CapabilityError("This text decoder disables MTP")
         parent = State(identity, clock, "answer_ready", "decode", _components=components)
-        return GemmaDecode(GemmaLive(self, identity, parent, _owned=True))
+        return SlidingDecode(SlidingLive(self, identity, parent, _owned=True))
+
+
+class GemmaBackend(SlidingBackend):
+    state_abi = GEMMA_ABI
+    decoder_type = Decoder
+    codec_type = GemmaCodec
+    stop_ids = frozenset((1, 106))

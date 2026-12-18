@@ -322,7 +322,7 @@ def test_real_compact_operation_accepts_million_clock_without_rebasing(backend,a
     assert all(torch.equal(values[k],child._read_tensors()[k]) for k in ("H","R.0","C.0"))
 
 
-@pytest.mark.parametrize("repo", sorted(set(MODEL_REVISIONS) - {"Qwen/Qwen4-35B-A3B"}))
+@pytest.mark.parametrize("repo", sorted(set(MODEL_REVISIONS) - {"Qwen/Qwen4-35B-A3B", "meta-models/Muse-Glimmer-1.5-30B"}))
 @pytest.mark.parametrize("limit", [None, 400000, 1048576])
 def test_requested_logical_range_for_every_pinned_model(repo, limit, tmp_path):
     for filename in ("config.json", "chat_template.jinja", "model.safetensors"):
@@ -343,6 +343,24 @@ def test_requested_logical_range_for_every_pinned_model(repo, limit, tmp_path):
         options.check(limit - 1, options.physical_limit, 1)
     assert options.yarn_factor == pytest.approx(limit / options.native_positions)
     assert ":execution:" in model.identity.weights
+
+
+def test_muse_native_range_and_gguf_loader(tmp_path):
+    from latentport._models import MUSE
+    from latentport.errors import CompatibilityError
+
+    (tmp_path / "chat_template.jinja").write_text("fixture")
+    path = tmp_path / "model.gguf"
+    path.write_bytes(b"GGUF")
+    with patch("latentport._dependencies.require_backend"), patch("latentport.hub.model_snapshot", return_value=tmp_path):
+        model = load_model(MUSE, model_path=path, backend="gguf")
+        assert model.backend.context.logical_limit == 1_048_576
+        model.backend.context.check(1_048_575, 4096, 1)
+        with pytest.raises(StateError, match="Logical"):
+            model.backend.context.check(1_048_576, 4096, 1)
+        with pytest.raises(CompatibilityError, match="native positions"):
+            load_model(MUSE, model_path=tmp_path, position_policy="yarn4")
+        model.close()
 
 
 def test_requested_range_configures_static_yarn_and_binds_checkpoint_identity():

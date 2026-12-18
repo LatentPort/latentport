@@ -9,7 +9,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from .engine import Library, library_path
-from .._models import FLASH_NEXT, GEMMA, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
+from .._models import FLASH_NEXT, GEMMA, MUSE, QWEN3, QWEN4, QWEN4_GGUF_ABI, model_geometry
 from .._tokens import token_ids
 from ..context import execution_weights
 from ..errors import CapabilityError, CompatibilityError, StateError
@@ -19,11 +19,14 @@ from ..state import State
 STATE_ABI = "llama.cpp.b19cbe9.sequence.v1"
 FLASH_STATE_ABI = "llama.cpp.b12503.sequence.v1"
 QWEN4_STATE_ABI = QWEN4_GGUF_ABI
+MUSE_STATE_ABI = "llama.cpp.b12977.muse-glimmer.sequence.v1"
 STOCK_RUNTIMES = {
     FLASH_NEXT: ("Flash-Next", "b12503", b"4577932fa", FLASH_STATE_ABI),
     QWEN4: ("Qwen4", "b12977", b"1579b0254", QWEN4_STATE_ABI),
+    MUSE: ("Muse Glimmer", "b12977", b"1579b0254", MUSE_STATE_ABI),
 }
-ARCHITECTURES = {FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4", QWEN3: b"qwen3"}
+ARCHITECTURES = {FLASH_NEXT: b"qwen4exp", QWEN4: b"qwen4exp", GEMMA: b"gemma4",
+                 QWEN3: b"qwen3", MUSE: b"muse-glimmer"}
 SHARD = re.compile(r"(.+)-(\d{5})-of-(\d{5})\.gguf")
 
 # The by-value layouts come from include/llama.h at the revision pinned in

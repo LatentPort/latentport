@@ -6,7 +6,7 @@ from .._models import QWEN3_ABI
 from ..context import ContextOptions
 from ..errors import CapabilityError
 from ..state import State
-from .gemma import GemmaBackend, GemmaDecode, GemmaLive
+from .gemma import SlidingBackend, SlidingDecode, SlidingLive
 from .native import KERNEL_LOCK, ReferenceBackend
 from .qwen3_decoder import Decoder
 
@@ -31,13 +31,13 @@ class Qwen3ContextOptions(ContextOptions):
         )
 
 
-class Qwen3Live(GemmaLive):
+class Qwen3Live(SlidingLive):
     @property
     def physical(self):
         return self.cache.get_seq_length(0)
 
 
-class Qwen3Backend(GemmaBackend):
+class Qwen3Backend(SlidingBackend):
     state_abi = QWEN3_ABI
     codec = ReferenceBackend.codec
 
@@ -69,4 +69,4 @@ class Qwen3Backend(GemmaBackend):
         if mtp:
             raise CapabilityError("Qwen3 text execution disables MTP")
         parent = State(identity, clock, "answer_ready", "decode", _components=components)
-        return GemmaDecode(Qwen3Live(self, identity, parent, _owned=True))
+        return SlidingDecode(Qwen3Live(self, identity, parent, _owned=True))

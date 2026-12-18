@@ -12,6 +12,9 @@ QWEN3 = "Qwen/Qwen3-14B"
 QWEN3_ABI = "qwen3.complete-attention-text.v1"
 GEMMA = "google/gemma-4-31B-it"
 GEMMA_ABI = "gemma4.sliding-global-text.v1"
+MUSE = "meta-models/Muse-Glimmer-1.5-30B"
+MUSE_ABI = "muse-glimmer-1.5.sliding-global-text.v1"
+MUSE_WINDOW = 2048
 
 
 def feature_layers(repo):
@@ -19,6 +22,7 @@ def feature_layers(repo):
 
 
 MODEL_REVISIONS = {
+    MUSE: "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
     QWEN4: "849378c8db0d4537b7c6731738147378729d8920",
     QWEN36: "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
     QWEN3: "40c069824f4251a91eefaf281ebe4c544efd3e18",
@@ -31,13 +35,17 @@ MODEL_REVISIONS = {
 
 
 def native_positions(repo):
-    if repo == QWEN4:
+    if repo in (QWEN4, MUSE):
         return QWEN4_NATIVE_POSITIONS
     return 40960 if repo == QWEN3 else NATIVE_POSITIONS
 
 
 def model_geometry(repo):
     from ._reference.native import _geometry
+    if repo == MUSE:
+        return dict(types=(["sliding_attention"] * 3 + ["full_attention"]) * 13,
+                    hidden=6656, kv_heads=2, head_dim=128, sliding_window=MUSE_WINDOW,
+                    sliding_heads=2, sliding_dim=128)
     if repo == QWEN4:
         return dict(types=(["linear_attention"] * 3 + ["full_attention"]) * 10,
                     hidden=2048, kv_heads=2, head_dim=256, recurrent_heads=32,

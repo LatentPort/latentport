@@ -1,0 +1,29 @@
+{
+  "name": "LPCombine-Muse-Glimmer-1.5-30B",
+  "version": "1.0",
+  "repo_id": "latentport/LPCombine-Muse-Glimmer-1.5-30B",
+  "base_model": "meta-models/Muse-Glimmer-1.5-30B",
+  "base_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+  "revision": "727bb08717e68b67e6014bec68d38729aad32cee",
+  "filename": "model.safetensors",
+  "sha256": "6a11225d690790fdce65e518a7536109eb492cf0f47daa909a72782e63bdd582",
+  "bytes": 98944,
+  "feature_layer": 0,
+  "feature_dimension": 256,
+  "projection_dimension": 96,
+  "methods": {
+    "bf16": [
+      "tokens",
+      "cache"
+    ],
+    "nf4": [
+      "tokens",
+      "cache"
+    ],
+    "gguf": [
+      "tokens",
+      "cache"
+    ]
+  },
+  "runtime_version": "0.4.18"
+}

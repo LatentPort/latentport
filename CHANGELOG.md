@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.18
+
+- Add LPCombine for Muse Glimmer 1.5 30B with BF16, NF4 and GGUF text execution.
+- Add a trained readout shared by the BF16 and NF4 first-layer value caches.
+
 ## 0.4.17
 
 - Add Qwen4-35B-A3B NF4 and official Q4_K_M GGUF LPCompact through the standard model and state APIs.
