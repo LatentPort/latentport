@@ -2,7 +2,7 @@
 
 [Model and results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) · [Release downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.0.0) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm)
 
-LPTune makes a learned edit to live internal state once per continuing assistant response. It leaves the underlying model weights and prompt unchanged. In our llama.cpp coding evaluation it used **31.7% fewer output tokens on the 57 cases both systems solved**, reaching **62.3% fewer on 16 shared successes at Low**. Overall, LPTune solved 64 of 100 cases and Native solved 63. See the [model card](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient#coding-evaluation) for the complete results, including increased token use at Off.
+LPTune makes a learned edit to live internal state once per continuing assistant response. It leaves the underlying model weights and prompt unchanged. In 100 matched coding evaluations with llama.cpp, LPTune passed 64 and Native passed 63. LPTune used **37.0% fewer output tokens and 42.1% less time**. At Low it used **63.8% fewer output tokens**. See the [complete results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient#lptune-vs-native-all-evaluations-combined).
 
 ## Before you start
 

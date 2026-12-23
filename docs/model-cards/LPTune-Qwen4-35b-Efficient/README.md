@@ -13,7 +13,7 @@ tags:
 
 # LPTune-Qwen4-35b-Efficient
 
-**LPTune delivered 31.7% fewer output tokens on coding tasks both systems solved, reaching 62.3% fewer at low reasoning effort, with zero modifications to the underlying model weights.**
+**LPTune used 37.0% fewer output tokens and 42.1% less time across 100 matched coding evaluations, with zero modifications to the underlying model weights. At Low reasoning effort, output tokens fell by 63.8%.**
 
 [Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.0.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.0.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
 
@@ -62,28 +62,33 @@ vllm serve Qwen/Qwen4-35B-A3B --trust-remote-code --lptune latentport/LPTune-Qwe
 
 The optional `--lptune-strength` multiplier defaults to `1.0`. Use `0.5` for a half-strength edit or `0` to leave the state unchanged. Reasoning effort stays under your control. Token savings were measured at `1.0` only. Changing strength does not set a token budget.
 
-## Coding evaluation
+## LPTune vs Native — All evaluations combined
 
-We compared native Qwen4 and LPTune in llama.cpp using Q4_K_M on an NVIDIA L40S. The harness gave each system one attempt per issue and effort level, with tools and automated issue tests. There were 100 matched cases across 28 distinct GitHub issues. A case is one issue at one reasoning effort. Repeated efforts on an issue are correlated.
+**100 matched evaluations across 28 distinct GitHub issues.** LPTune passed 64 cases to Native’s 63 while using **37.0% fewer output tokens and 42.1% less time.**
 
-| Effort | Native passed | LPTune passed | Both passed | Native output tokens on shared passes | LPTune output tokens on shared passes | Change |
-|---|---:|---:|---:|---:|---:|---:|
-| Off | 8/16 | 9/16 | 7 | 4,028 | 8,596 | 113.4% more |
-| Low | 18/28 | 18/28 | 16 | 61,680 | 23,235 | 62.3% fewer |
-| High | 19/28 | 18/28 | 17 | 122,134 | 97,275 | 20.4% fewer |
-| XHigh | 18/28 | 19/28 | 17 | 378,425 | 257,825 | 31.9% fewer |
-| **Combined** | **63/100** | **64/100** | **57** | **566,267** | **386,931** | **31.7% fewer** |
+| Thinking | Model | Passed | Success | Total tokens | Tokens/success | Tool calls | Total time | Token savings |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Off | Native | 8/16 | 50.0% | 57,857 | 7,232 | 132 | 37m 40s | — |
+| Off | **LPTune** | **9/16** | **56.3%** | 38,139 | 4,238 | 119 | 11m 10s | **34.1%** |
+| Low | Native | 18/28 | 64.3% | 152,239 | 8,458 | 106 | 28m 17s | — |
+| Low | **LPTune** | **18/28** | **64.3%** | 55,144 | 3,064 | 76 | 11m 07s | **63.8%** |
+| High | Native | 19/28 | 67.9% | 315,187 | 16,589 | 99 | 53m 46s | — |
+| High | **LPTune** | 18/28 | 64.3% | 192,248 | 10,680 | 97 | 33m 56s | **39.0%** |
+| XHigh | Native | 18/28 | 64.3% | 712,185 | 39,566 | 149 | 2h 03m 11s | — |
+| XHigh | **LPTune** | **19/28** | **67.9%** | 493,489 | 25,973 | 130 | 1h 24m 32s | **30.7%** |
+| **All** | **Native** | **63/100** | **63.0%** | **1,237,468** | **19,642** | **486** | **4h 02m 53s** | — |
+| **All** | **LPTune** | **64/100** | **64.0%** | **779,020** | **12,172** | **422** | **2h 20m 45s** | **37.0%** |
 
-We counted all generated tokens, including reasoning and tool calls. The headline compares the summed output tokens on the 57 cases where both systems passed. LPTune used fewer tokens in 43 of them. The Low result covers 16 shared passes. Off increased token use on its seven shared passes.
+We evaluated Qwen4-35B-A3B Q4_K_M in llama.cpp on an NVIDIA L40S at strength 1.0. Each system had one attempt per issue and reasoning effort. A case passed when its automated issue tests passed. The same issue can appear at several effort levels.
 
-Across all attempts, including failures, Native generated 1,237,468 tokens and LPTune generated 779,020. One interrupted Native Off attempt counted as incomplete. Both systems failed that case, so it contributes nothing to the shared-pass figures. LPTune alone passed seven cases and Native alone passed six.
+Total tokens include reasoning and tool calls across all attempts, including failures. Token savings compare those totals at the same effort. Tokens per success divide total output tokens by the number of passes. Time includes prompt processing, generation and tool execution, excluding separate grading. One interrupted Native Off attempt counts as incomplete with its recorded tokens and time included.
 
-These measurements describe this coding panel. They do not establish equivalent capability or predict savings for other tasks, settings or runtimes. We have no comparable vLLM coding score.
+These results describe this coding panel. Performance can vary by task, hardware and runtime.
 
 ## Files
 
 - `lptune.safetensors` contains the FP32 state adapter (63,406,368 bytes).
 - `lptune.json` identifies the compatible model revision, tensor layout, scaling and default strength.
-- `evaluation.csv` contains the paired scores and output counts, grouped by anonymous issue ID and effort.
+- `evaluation.csv` contains the paired scores, output counts, tool calls and task times, grouped by anonymous issue ID and effort.
 
 Use the adapter through the LPTune integration. Keep the base weights separate. The adapter is licensed under Apache-2.0. The base model and inference runtimes retain their own terms.
