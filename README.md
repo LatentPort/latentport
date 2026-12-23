@@ -19,7 +19,7 @@ combine contexts, or branch and save state for later use.
 
 ## LPTune for Qwen4
 
-[LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient)
+**Native performance.** [LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient)
 makes a learned edit to live internal state with zero changes to model weights.
 Across 100 matched coding evaluations with llama.cpp, LPTune used **37.0% fewer output tokens
 and 42.1% less time**. LPTune passed 64 cases and Native passed 63.

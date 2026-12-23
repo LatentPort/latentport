@@ -1,6 +1,6 @@
 # LPTune
 
-Run [LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) with a learned edit to live internal state. Qwen4’s weights remain unchanged.
+**Native performance.** Run [LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) with a learned edit to live internal state. Qwen4’s weights remain unchanged.
 
 ## Quick start
 

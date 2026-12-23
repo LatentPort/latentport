@@ -13,7 +13,7 @@ tags:
 
 # LPTune-Qwen4-35b-Efficient
 
-**LPTune used 37.0% fewer output tokens and 42.1% less time across 100 matched coding evaluations, with zero modifications to the underlying model weights. At Low reasoning effort, output tokens fell by 63.8%.**
+**Native performance. LPTune used 37.0% fewer output tokens and 42.1% less time across 100 matched coding evaluations, with zero modifications to the underlying model weights. At Low reasoning effort, output tokens fell by 63.8%.**
 
 [Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.1.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.1.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
 
