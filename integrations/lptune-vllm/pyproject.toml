@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77","wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lptune-vllm"
+version = "1.0.0"
+requires-python = ">=3.11"
+description = "Opt-in LPTune-Qwen4-35b-Efficient post-prefill recurrent edits for pinned vLLM Qwen4"
+license = "Apache-2.0"
+dependencies = []
+
+[project.scripts]
+lptune = "lptune_vllm.cli:main"
+
+[project.entry-points."vllm.general_plugins"]
+lptune = "lptune_vllm.cli:register"
+
+[tool.setuptools.package-data]
+lptune_vllm = ["adapter/lptune.json", "adapter/lptune.safetensors"]
+
+[tool.setuptools.packages.find]
+include = ["lptune_vllm*"]
