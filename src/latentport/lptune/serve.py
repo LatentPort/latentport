@@ -43,6 +43,11 @@ def gpus():
 def choose(devices, system, requested):
     if system not in ("Windows", "Linux") or platform.machine().lower() not in ("amd64", "x86_64"):
         raise RuntimeError("The prebuilt runtimes require Windows or Linux x64 with an NVIDIA GPU.")
+    if requested == "basalt":
+        eligible = [gpu for gpu in devices if gpu["cc"] == 12.0]
+        if not eligible:
+            raise RuntimeError("Basalt requires a Blackwell SM120 GPU on Windows or Linux x64.")
+        return max(eligible, key=lambda gpu: gpu["free"]), "basalt"
     candidates = []
     for gpu in devices:
         cpp = gpu["cc"] == 12.0 if system == "Windows" else gpu["cc"] >= 8.9
@@ -272,9 +277,9 @@ def vllm(args, gpu, env):
 
 
 def add_arguments(parser):
-    parser.add_argument("target",choices=["qwen4","llama.cpp","vllm"],help="qwen4 selects a compatible backend")
-    parser.add_argument("--runtime",choices=["llama.cpp","vllm"],help="select a specific backend")
-    parser.add_argument("--model","-m",help="Qwen4-35B GGUF file, model directory or vLLM Hub ID")
+    parser.add_argument("target",choices=["qwen4","llama.cpp","vllm","basalt"],help="qwen4 selects a compatible backend")
+    parser.add_argument("--runtime",choices=["llama.cpp","vllm","basalt"],help="select a specific backend")
+    parser.add_argument("--model","-m",help="Qwen4-35B GGUF file, .basalt pack, model directory or vLLM Hub ID")
     parser.add_argument("--lptune-strength","--strength",dest="strength",type=validate_strength,default=1.0)
     parser.add_argument("--port",type=int,default=8000)
     parser.add_argument("--yes","-y",action="store_true",help="approve required downloads")
@@ -292,7 +297,9 @@ def serve(args):
     requested = args.runtime or args.target
     if requested=="qwen4" and args.model:
         location = Path(args.model).expanduser()
-        if ((location.is_dir() and (location/"config.json").is_file()
+        if location.suffix.lower() == ".basalt":
+            requested = "basalt"
+        elif ((location.is_dir() and (location/"config.json").is_file()
              and not any(location.glob("*.gguf"))) or
                 (not location.exists() and re.fullmatch(r"[\w.-]+/[\w.-]+",args.model)
                  and not args.model.lower().endswith(".gguf"))):
@@ -300,4 +307,7 @@ def serve(args):
     gpu,backend = choose(gpus(),system,requested)
     print(f"{gpu['name']}: {gpu['free']/1024:.1f} GiB free of {gpu['total']/1024:.1f} GiB. Selected {backend}.",flush=True)
     env = dict(os.environ,CUDA_VISIBLE_DEVICES=gpu["uuid"])
+    if backend == "basalt":
+        from .basalt import launch
+        return launch(args,env,run)
     return (cpp(args,gpu,system,env) if backend=="llama.cpp" else vllm(args,gpu,env))

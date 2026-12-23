@@ -49,4 +49,4 @@ Models = "https://huggingface.co/latentport"
 where = ["src"]
 
 [tool.setuptools.package-data]
-latentport = ["configs/*.json", "_demo/web/*"]
+latentport = ["configs/*.json", "_demo/web/*", "lptune/basalt.patch", "lptune/basalt.LICENSE"]

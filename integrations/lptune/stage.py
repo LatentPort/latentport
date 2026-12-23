@@ -13,7 +13,7 @@ worker.mkdir(parents=True,exist_ok=False)
 for filename in ("pyproject.toml","README.md"):
     shutil.copyfile(here/filename,stage/filename)
 shutil.copyfile(repo/"LICENSE",stage/"LICENSE")
-for name in ("__init__.py","adapter.py","bundle.py","serve.py","_assets.py"):
+for name in ("__init__.py","adapter.py","bundle.py","serve.py","_assets.py","basalt.py","basalt.patch","basalt.LICENSE"):
     shutil.copyfile(repo/"src"/"latentport"/"lptune"/name,pkg/name)
 shutil.copyfile(here/"cli.py",pkg/"cli.py")
 (pkg/"__main__.py").write_text("from .cli import main\nraise SystemExit(main())\n",encoding="utf8")

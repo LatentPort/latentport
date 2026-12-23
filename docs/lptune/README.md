@@ -1,6 +1,6 @@
 # LPTune for Qwen4-35B-A3B
 
-[Model and results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) · [Release downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.1.0) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm)
+[Model and results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) · [Release downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.2.0) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm) · [Basalt source](../../integrations/basalt)
 
 **Native performance.** LPTune makes a learned edit to live internal state once per continuing assistant response. It leaves the underlying model weights and prompt unchanged. In 100 matched coding evaluations with llama.cpp, LPTune passed 64 and Native passed 63. LPTune used **37.0% fewer output tokens and 42.1% less time**. At Low it used **63.8% fewer output tokens**. See the [complete results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient#lptune-vs-native-all-evaluations-combined).
 
@@ -16,6 +16,7 @@ LPTune detects your GPU, finds a local model and asks before downloading missing
 Use any Qwen4-35B model or quantization your backend can load with the Qwen4-35B recurrent architecture. LPTune works on live memory independently of the model’s weight format.
 
 - **Your own GGUF** · `lptune serve qwen4 -m /path/to/model.gguf`
+- **Basalt** · `lptune serve basalt` or `lptune serve qwen4 -m /path/to/model.basalt`. See the [Basalt setup and build requirements](../../integrations/basalt).
 - **vLLM** · `lptune serve vllm` or `lptune serve vllm -m org/model`
 - **OpenCode** · `lptune serve qwen4 --opencode`
 - **Half strength** · `lptune serve qwen4 --lptune-strength 0.5`
@@ -23,6 +24,19 @@ Use any Qwen4-35B model or quantization your backend can load with the Qwen4-35B
 The default strength is `1.0`. Use `0` to leave the state unchanged. Reasoning effort stays under your control.
 
 Use Python 3.11+ and one NVIDIA GPU with room for the model, context and workspace. See the [installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) for hardware requirements and the `--lptune` flag in existing llama.cpp and vLLM setups.
+
+## Basalt
+
+On Windows or Linux x64 with one NVIDIA SM120 GPU, install the CUDA 13 toolkit, Git, CMake, Ninja and a compatible C++ compiler. Then run
+
+```bash
+pip install -U lptune
+lptune serve basalt
+```
+
+The launcher looks for a compatible Basalt executable. If needed, it asks before building the pinned engine in your private cache. It also asks before downloading the model pack or adapter. The first build can take several minutes. Repeating the same command reuses the installation. To select a local pack, use `lptune serve basalt -m /path/to/model.basalt`.
+
+The Basalt integration disables cross-request prompt and conversation cache reuse. See the [Basalt guide](../../integrations/basalt) for direct engine flags and compiler requirements.
 
 ## Local models and downloads
 
@@ -62,7 +76,7 @@ Both integrations use one active sequence on one GPU. They apply the edit once a
 
 ## Building from source
 
-Use a clean checkout of the [release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.1.0). Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
+Use a clean checkout of the [release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.2.0). Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
 
 - **Linux** · Run `bash integrations/llama.cpp/build-linux.sh BUILD` with CMake, a compatible C++ toolchain, CUDA 13 development headers, OpenSSL development files and Python. Set `CUDA_ARCH` to your device target. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/build/bin/llama-server BUNDLE OUTPUT`.
 - **Windows** · Run `.\integrations\llama.cpp\build-windows.ps1 -BuildFolder BUILD` from an x64 developer shell with Ninja and CUDA 13. Use a supported MSVC toolchain such as 14.44. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/win/bin/llama-server.exe BUNDLE OUTPUT --launcher BUILD/launcher.exe`.

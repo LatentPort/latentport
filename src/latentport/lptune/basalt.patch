@@ -1,0 +1,426 @@
+diff --git a/cmake/model_libs.cmake b/cmake/model_libs.cmake
+index 9a13b84..7331dd8 100644
+--- a/cmake/model_libs.cmake
++++ b/cmake/model_libs.cmake
+@@ -43,6 +43,7 @@ add_library(model_qwen4exp STATIC src/models/qwen4exp/adapter.cpp src/models/qwe
+   src/models/qwen4exp/load/prefill.cpp
+   src/models/qwen4exp/load/decode.cpp
+   src/models/qwen4exp/serve/batch.cpp
++  src/models/qwen4exp/serve/lptune.cpp
+   src/models/qwen4exp/serve/commands.cpp
+   src/models/qwen4exp/serve/kv.cpp
+   src/models/qwen4exp/serve/kv_pool_floor.cpp
+diff --git a/data/flags.toml b/data/flags.toml
+index f40c23f..fd2f227 100644
+--- a/data/flags.toml
++++ b/data/flags.toml
+@@ -274,6 +274,15 @@ kv-pool.help = "a model with a KV pool backs every slot's cells from it, each sl
+ mtp-max-t.flag = {value = "M", type = "int", min = 0, default = 0, models = ["qwen4exp"]}
+ mtp-max-t.help = "cap the MTP's windows at M tokens (0 = --spec; longer ones come from suffixes)"
+ mtp-max-t.doc = {type = "integer", default = "0 (= `spec`)", text = "Flash-Next only. Caps the MTP's own windows."}
++lptune.flag = {models = ["qwen4exp"]}
++lptune.help = "serve Qwen4-35B with LPTune, one edit after the first token is selected"
++lptune.doc = {type = "switch", default = "off", text = "Qwen4-35B on one GPU. Applies one live recurrent edit per response and disables cross-request state reuse."}
++lptune-file.flag = {by_hand = true, value = "FILE", type = "string", models = ["qwen4exp"]}
++lptune-file.help = "verified LPTune safetensors file (default lptune.safetensors beside the pack)"
++lptune-file.doc = {type = "file", default = "beside the pack", text = "The published Qwen4-35B Efficient tensor file for --lptune."}
++lptune-strength.flag = {value = "F", type = "f64", models = ["qwen4exp"]}
++lptune-strength.help = "strength for --lptune (default 1, zero leaves the state unchanged)"
++lptune-strength.doc = {type = "number", default = "1", text = "Finite nonnegative LPTune strength. Zero bypasses the edit."}
+ control-vector-scaled.flag = {value = "FILE:SCALE[,...]", type = "custom", models = ["qwen4exp"], by_hand = false}
+ control-vector-scaled.help = "a control vector GGUF on the residual stream (llama.cpp's\nformat; --control-vector FILE = scale 1).  --serve: requests switch it (cvec=0|1)"
+ control-vector-scaled.doc = {type = "`FILE:SCALE[,...]`", default = "off", text = "Flash-Next only. Vectors with their scales."}
+diff --git a/docs/configuration/basalt_config.schema.json b/docs/configuration/basalt_config.schema.json
+index e8f8a60..2e7c0a6 100644
+--- a/docs/configuration/basalt_config.schema.json
++++ b/docs/configuration/basalt_config.schema.json
+@@ -184,6 +184,9 @@
+     "route-prior": {"type": ["boolean", "string", "number"], "description": "Flash-Next, Qwen4-35B-A3B, DeepSeek, Hy4-flash and ERNIE-5.5-Flash. **Changes output.** Adds LAMBDA to held experts' router scores; alone, LAMBDA is 0.5 (DeepSeek 0.1, Hy4-flash 0.01, ERNIE-5.5-Flash 0.05). Flash-Next and Qwen4-35B-A3B: needs the device MoE tail. [precision](../precision/qwen38-flash-next.md#lossy-routing-flags)"},
+     "script-filter": {"enum": ["auto", "ban-cjk", "ban-latin", "off"], "description": "Suppress cross-lingual script leakage (CJK, Hangul, Kana, Cyrillic, Thai, Arabic, Hebrew, Devanagari) in `--serve` without touching the unhit hot path (hits incur one masked redraw): `auto` applies a `-10` logit penalty on scripts absent from the system/last user turn with adaptive unlock; `ban-cjk` hard-bans (`-inf`) CJK/Hangul even on Chinese/Korean prompts; `ban-latin` keeps Latin inside code spans and fences. Overridable per request via `script_filter`."},
+     "mtp-max-t": {"type": ["string", "number"], "description": "Flash-Next only. Caps the MTP's own windows."},
++    "lptune": {"type": "boolean", "description": "Qwen4-35B on one GPU. Applies one live recurrent edit per response and disables cross-request state reuse."},
++    "lptune-file": {"type": ["string", "number"], "description": "The published Qwen4-35B Efficient tensor file for --lptune."},
++    "lptune-strength": {"type": ["string", "number"], "description": "Finite nonnegative LPTune strength. Zero bypasses the edit."},
+     "control-vector-scaled": {"type": ["string", "number"], "description": "Flash-Next only. Vectors with their scales."},
+     "control-vector": {"type": ["string", "number"], "description": "Flash-Next only. A vector at scale 1."},
+     "control-vector-layer-range": {"type": "array", "items": {"type": ["string", "number"]}, "minItems": 2, "maxItems": 2, "description": "Flash-Next only. Layers it applies to, inclusive."},
+diff --git a/docs/configuration/index.md b/docs/configuration/index.md
+index 9436c7c..5ad225c 100644
+--- a/docs/configuration/index.md
++++ b/docs/configuration/index.md
+@@ -312,6 +312,9 @@ A split or a peer's prompt stage keeps it on every card: each stage applies the
+ <!-- flag rows: server engine -->
+ | Setting | Where | Type, values | Default | What it does |
+ | --- | --- | --- | --- | --- |
++| `lptune` | entry or engine | switch | off | Qwen4-35B on one GPU. Applies one live recurrent edit per response and disables cross-request state reuse. |
++| `lptune-file` | entry or engine | file | beside the pack | The published Qwen4-35B Efficient tensor file for --lptune. |
++| `lptune-strength` | entry or engine | number | 1 | Finite nonnegative LPTune strength. Zero bypasses the edit. |
+ | `control-vector` | entry or engine | file | off | Flash-Next only. A vector at scale 1. |
+ | `control-vector-scaled` | entry or engine | `FILE:SCALE[,...]` | off | Flash-Next only. Vectors with their scales. |
+ | `control-vector-layer-range` | entry or engine | `A B` | 1 to last layer | Flash-Next only. Layers it applies to, inclusive. |
+diff --git a/include/basalt/model/adapter.hpp b/include/basalt/model/adapter.hpp
+index 7da8ebc..e4f8d60 100644
+--- a/include/basalt/model/adapter.hpp
++++ b/include/basalt/model/adapter.hpp
+@@ -148,6 +148,8 @@ struct DecodeRequest {
+     /// Optional: if non-null and the session verified a draft tree, written with the accepted draft count (0..n_tokens-1),
+     /// and row_tokens[0..*tree_accepted] holds the accepted tokens followed by the bonus token.
+     int* tree_accepted = nullptr;
++    /// Row zero consumes the first generated token, after every prompt row has committed.
++    bool first_continuation = false;
+ };
+ 
+ /// The merged tokens of an encoded picture or video group: `nx` across, `ny` down (0: placed as a sequence). `w` and `h`
+diff --git a/include/basalt/model/flag_table.inc b/include/basalt/model/flag_table.inc
+index bbbc88e..2a018b1 100644
+--- a/include/basalt/model/flag_table.inc
++++ b/include/basalt/model/flag_table.inc
+@@ -1,5 +1,5 @@
+ // Written by tools/flags/gen.py from data/flags.toml: edit the table and run it again.
+-// table sha256 f09e34b28654a67383dc02fed8423be65897edc9ae317ffe0779d15dd4104e69
++// table sha256 0e70ef7645f9acd819285203ea171421cfe7821ce2b4a67a1218eea7e75130e7
+ // models sha256 8da994fe0592292e7c7495e7cb43c620003b2486c91f23dd4f61484972a11b07
+ //
+ // BASALT_FLAG(id, name, kind, common, eq, models, min_models, min, choices, error, area)
+@@ -87,6 +87,9 @@ BASALT_FLAG(kv_disk, "--kv-disk", String, false, false, 0x1, 0x0, 0, "", "", "ba
+ BASALT_FLAG(kv_pool, "--kv-pool", Custom, true, false, 0x0, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG(kv_resident, "--kv-resident", I64, false, false, 0xd, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG_COMMAND(list_flags, "--list-flags")
++BASALT_FLAG(lptune, "--lptune", Switch, false, false, 0x1, 0x0, 0, "", "", "basalt")
++BASALT_FLAG(lptune_file, "--lptune-file", String, false, false, 0x1, 0x0, 0, "", "", "basalt")
++BASALT_FLAG(lptune_strength, "--lptune-strength", F64, false, false, 0x1, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG(max_context, "--max-context", I64, true, false, 0x0, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG(max_new, "--max-new", I64, true, false, 0x0, 0x0, 0, "", "", "basalt")
+ BASALT_FLAG(max_running, "--max-running", Int, true, false, 0x140, 0x7ff, 0, "", "", "basalt")
+diff --git a/include/basalt/models/qwen4exp/kernels/lptune.hpp b/include/basalt/models/qwen4exp/kernels/lptune.hpp
+new file mode 100644
+index 0000000..c12e805
+--- /dev/null
++++ b/include/basalt/models/qwen4exp/kernels/lptune.hpp
+@@ -0,0 +1,7 @@
++#pragma once
++#include <cuda_runtime.h>
++
++namespace basalt::models::qwen4exp {
++// stride counts FP32 entries, including the convolution history after each matrix.
++cudaError_t lptune_apply(float* state, size_t stride, const float* weights, float strength, cudaStream_t stream);
++}  // namespace basalt::models::qwen4exp
+diff --git a/include/basalt/models/qwen4exp/options.hpp b/include/basalt/models/qwen4exp/options.hpp
+index 571193e..c3d0841 100644
+--- a/include/basalt/models/qwen4exp/options.hpp
++++ b/include/basalt/models/qwen4exp/options.hpp
+@@ -8,6 +8,10 @@
+ namespace basalt::models::qwen4exp {
+ 
+ struct Options : CommonOptions {
++    bool lptune = false;
++    std::string lptune_file;
++    float lptune_strength = 1.0f;
++    bool lptune_strength_given = false;
+     /// The forms the pack's weights are in, from its sections (engine_run): the prompt path's readers and buffers follow them.
+     bool native_dense = false;   ///< the dense projections are native GGUF blocks (no int8 copy)
+     bool hc_bf16 = false;        ///< the hyper-connection matrices are BF16 (no int8 or FP8 copy)
+diff --git a/src/models/qwen4exp/flags.cpp b/src/models/qwen4exp/flags.cpp
+index 044a6c1..206b5f4 100644
+--- a/src/models/qwen4exp/flags.cpp
++++ b/src/models/qwen4exp/flags.cpp
+@@ -9,6 +9,8 @@
+ #include "basalt/models/qwen4exp/options.hpp"
+ 
+ #include <algorithm>
++#include <cmath>
++#include <limits>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <sstream>
+@@ -83,6 +85,17 @@ bool apply_flag(const model::FlagRow& row, const model::FlagValue& value, model:
+     case Flag::draft_vocab: o.draft_vocab = text; break;
+     case Flag::diag_tensor_link: o.tensor_link = text; break;
+     case Flag::mtp_max_t: o.mtp_max_t = (int) value.number; break;
++    case Flag::lptune: o.lptune = true; break;
++    case Flag::lptune_file: o.lptune_file = text; break;
++    case Flag::lptune_strength:
++        if (!std::isfinite(value.real) || value.real < 0 || value.real > std::numeric_limits<float>::max()) {
++            basalt::log::error("basalt", "--lptune-strength must be finite and nonnegative");
++            code = 2;
++            return true;
++        }
++        o.lptune_strength_given = true;
++        o.lptune_strength = (float) value.real;
++        break;
+     case Flag::control_vector: o.cvec_files.push_back({text, 1.0f}); break;
+     case Flag::control_vector_scaled: {
+         // FILE:SCALE, comma-separated; the LAST colon splits
+@@ -167,6 +180,22 @@ const model::KvFormats& kv_formats() {
+ std::optional<int> finish_flags(Options& o) {
+     if (const auto code = model::check_kv(kv_formats(), o.kv, "basalt generate")) return code;
+     if (o.kv.empty()) o.kv = model::kv_default(kv_formats());
++    if (!o.lptune && (o.lptune_strength_given || !o.lptune_file.empty())) {
++        basalt::log::error("basalt", "--lptune-file and --lptune-strength require --lptune");
++        return 2;
++    }
++    if (o.lptune) {
++        if ((!o.serve && !o.gpu_plan) || o.diag_batch_check) {
++            basalt::log::error("basalt", "LPTune requires basalt serve");
++            return 2;
++        }
++        // Never turn state from a generated continuation into a later native prompt.
++        o.prompt_cache = 0;
++        o.prompt_cache_every = 0;
++        o.conversation_cache_mib = 0;
++        o.conversation_cache_disk_mib = 0;
++        o.conversation_cache_dir.clear();
++    }
+     if (o.diag_gpu_check) {
+         basalt::log::error("basalt generate", "--diag-gpu-check does not run in Qwen3.8-Flash-Next's serving engine; tools/gpu_identity.py compares its greedy tokens");
+         return 2;
+diff --git a/src/models/qwen4exp/kernels/lptune.cu b/src/models/qwen4exp/kernels/lptune.cu
+new file mode 100644
+index 0000000..7ae10a7
+--- /dev/null
++++ b/src/models/qwen4exp/kernels/lptune.cu
+@@ -0,0 +1,43 @@
++// Live Gated DeltaNet state, once per continuing response. Never part of a captured decode graph.
++#include "basalt/models/qwen4exp/kernels/lptune.hpp"
++
++namespace basalt::models::qwen4exp {
++namespace {
++// Basalt's recurrence is [key, tiled value head, value]. A warp owns one
++// complete row. The published B/G tensors use grouped heads, not tiled ones.
++__global__ void edit_rows(float* state, size_t stride, const float* weights, float scale) {
++    const int head = blockIdx.x;
++    const int layer = blockIdx.y;
++    const int key = blockIdx.z * 4 + threadIdx.y;
++    const int lane = threadIdx.x;
++    const int group = (head % 16) * 2 + head / 16;
++    const int row = (layer * 32 + group) * 128 + key;
++    const float gain = weights[30 * 32 * 128 * 128 + row];
++    float* s = state + layer * stride + (key * 32 + head) * 128;
++    const float* bias = weights + row * 128;
++    float v[4];
++    float ss = 0.f;
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        v[j] = s[lane + j * 32];
++        ss = fmaf(v[j], v[j], ss);
++    }
++#pragma unroll
++    for (int i = 16; i > 0; i >>= 1) ss += __shfl_xor_sync(0xffffffffu, ss, i);
++    const float inv = rsqrtf(ss * (1.f / 128.f) + 1.e-12f);
++#pragma unroll
++    for (int j = 0; j < 4; ++j) {
++        const int index = lane + j * 32;
++        s[index] = v[j] + scale * (bias[index] + gain * (v[j] * inv));
++    }
++}
++}  // namespace
++
++cudaError_t lptune_apply(float* state, size_t stride, const float* weights, float strength, cudaStream_t stream) {
++    if (strength == 0.f) return cudaSuccess;
++    if (!state || !weights || stride < 32 * 128 * 128 || !isfinite(strength) || strength < 0.f)
++        return cudaErrorInvalidValue;
++    edit_rows<<<dim3(32, 30, 32), dim3(32, 4), 0, stream>>>(state, stride, weights, 0.07f * strength);
++    return cudaGetLastError();
++}
++}  // namespace basalt::models::qwen4exp
+diff --git a/src/models/qwen4exp/qwen4exp.cmake b/src/models/qwen4exp/qwen4exp.cmake
+index 7bfd6ab..ffda38a 100644
+--- a/src/models/qwen4exp/qwen4exp.cmake
++++ b/src/models/qwen4exp/qwen4exp.cmake
+@@ -21,6 +21,7 @@ add_library(model_qwen4exp_kernels STATIC
+   src/models/qwen4exp/kernels/qsa.cu
+   src/models/qwen4exp/kernels/native_gr_norm.cu
+   src/models/qwen4exp/kernels/native_moe.cu
++  src/models/qwen4exp/kernels/lptune.cu
+   src/models/qwen4exp/kernels/native_gdn.cu
+   src/models/qwen4exp/kernels/native_gr_postops.cu
+   src/models/qwen4exp/kernels/native_router.cu
+diff --git a/src/models/qwen4exp/serve/commands.cpp b/src/models/qwen4exp/serve/commands.cpp
+index 5cd42aa..ab4b6c2 100644
+--- a/src/models/qwen4exp/serve/commands.cpp
++++ b/src/models/qwen4exp/serve/commands.cpp
+@@ -193,6 +193,7 @@ Engine::~Engine() {
+         if (adapt_ev != nullptr) { cudaEventDestroy(adapt_ev); adapt_ev = nullptr; }
+         if (p2p_ev != nullptr) { cudaEventDestroy(p2p_ev); p2p_ev = nullptr; }
+         if (adapt_stream != nullptr) { cudaStreamDestroy(adapt_stream); adapt_stream = nullptr; }
++        if (lptune_weights_) cudaFree(lptune_weights_);
+         if (xq_pin != nullptr) { cudaFreeHost(xq_pin); xq_pin = nullptr; }
+     }
+     for (auto& st : stages) {
+@@ -288,6 +289,13 @@ std::string Engine::info_words() {
+ // here, and the shared server takes over (it says READY once the sessions are prepared).
+ int Engine::init() {
+     (void) home_dev();   // capture CUDA0 here, on the engine's own thread, before a stage's OnDevice can make the first call
++    if (o.lptune) {
++        std::string why;
++        if (!load_lptune(why)) {
++            basalt::log::error("basalt lptune", "%s", why.c_str());
++            return 2;
++        }
++    }
+     if (const int code = init_prompt()) return code;
+     if (const int code = init_verify()) return code;
+     if (const int code = init_tiers()) return code;
+diff --git a/src/models/qwen4exp/serve/engine.hpp b/src/models/qwen4exp/serve/engine.hpp
+index 16b4c2e..dc46144 100644
+--- a/src/models/qwen4exp/serve/engine.hpp
++++ b/src/models/qwen4exp/serve/engine.hpp
+@@ -176,6 +176,9 @@ public:
+ 
+ private:
+     friend class Session;
++    float* lptune_weights_ = nullptr;
++    bool load_lptune(std::string& error);
++    bool edit_response(int slot, const basalt::model::DecodeRequest& request, std::string& error);
+     friend class PromptRead;
+     using Context::o;
+     using Context::model_file;
+diff --git a/src/models/qwen4exp/serve/lptune.cpp b/src/models/qwen4exp/serve/lptune.cpp
+new file mode 100644
+index 0000000..65ab6b0
+--- /dev/null
++++ b/src/models/qwen4exp/serve/lptune.cpp
+@@ -0,0 +1,81 @@
++#include "session.hpp"
++#include "../decode/session_internal.hpp"
++#include "basalt/core/device_copy.hpp"
++#include "basalt/log.hpp"
++#include "basalt/models/qwen4exp/kernels/lptune.hpp"
++#include "basalt/program/community_row.hpp"
++
++#include <filesystem>
++#include <fstream>
++
++namespace basalt::models::qwen4exp::serve {
++
++bool Engine::load_lptune(std::string& error) {
++    if (g.n_layers != 40 || g.n_embd != 2048 || g.qsa_interval != 4 || g.ssm_v_heads != 32 ||
++        g.ssm_k_heads != 16 || g.ssm_state_size != 128 || g.n_expert != 256 || g.n_gdn_layers() != 30) {
++        error = "LPTune requires Qwen4-35B-A3B with 30 recurrent layers";
++        return false;
++    }
++    if (multi_gpu || tp.active || !stages.empty() || peer.valid() || !xpeers.empty()) {
++        error = "LPTune requires one model GPU";
++        return false;
++    }
++    if (o.lptune_strength == 0.f) {
++        basalt::log::info("basalt lptune", "strength=0, bypassed");
++        return true;
++    }
++    namespace fs = std::filesystem;
++    const auto path = o.lptune_file.empty() ? fs::u8path(o.model).parent_path() / "lptune.safetensors" : fs::u8path(o.lptune_file);
++    // A digest over the complete published file pins the header, dtype, offsets,
++    // head order, B/G shapes and values before a single byte reaches CUDA.
++    constexpr size_t header = 288, payload = 30 * 32 * 128 * (128 + 1) * sizeof(float);
++    constexpr auto digest = "8614f0cfdfc876b8bc3d4d9bb8e64223b96bce10ad52cf31ecadc74b2280c6b8";
++    std::ifstream f(path, std::ios::binary);
++    if (!f) {
++        error = "cannot open lptune.safetensors, supply --lptune-file or use lptune serve basalt";
++        return false;
++    }
++    std::string bytes(header + payload, '\0');
++    if (!f.read(bytes.data(), (std::streamsize) bytes.size()) || f.peek() != std::ifstream::traits_type::eof() ||
++        basalt::program::sha256_hex(bytes) != digest) {
++        error = "LPTune-Qwen4-35b-Efficient file size or SHA-256 mismatch";
++        return false;
++    }
++    const basalt::core::OnDevice on(0);
++    cudaError_t rc = cudaMalloc((void**) &lptune_weights_, payload);
++    if (rc == cudaSuccess) rc = cudaMemcpy(lptune_weights_, bytes.data() + header, payload, cudaMemcpyHostToDevice);
++    if (rc != cudaSuccess) {
++        error = std::string("LPTune upload: ") + cudaGetErrorString(rc);
++        return false;
++    }
++    basalt::log::info("basalt lptune", "LPTune-Qwen4-35b-Efficient verified, strength=%.8g, prompt reuse disabled",
++                      (double) o.lptune_strength);
++    return true;
++}
++
++bool Engine::edit_response(int b, const basalt::model::DecodeRequest& r, std::string& error) {
++    if (r.pos <= 0 || r.n_tokens < 1 || !r.tokens) {
++        error = "LPTune requires a populated prompt and a continuation";
++        return false;
++    }
++    const basalt::core::OnDevice on(0);
++    if (!commit_settle(error) || !ver.wait_commit(error)) return false;
++    auto& state = slot_state(b);
++    if (!state.gdn_state || state.gdn_ord0 != 0) {
++        error = "LPTune requires the slot's complete recurrent state";
++        return false;
++    }
++    // The prompt's last verification can commit asynchronously. Fence once
++    // before this slot's first real continuation, outside any graph replay.
++    const auto stream = ver.stream();
++    auto rc = lptune_apply(state.gdn_state, basalt::core::gdn_state_floats(g), lptune_weights_, o.lptune_strength, stream);
++    if (rc == cudaSuccess) rc = cudaStreamSynchronize(stream);
++    if (rc != cudaSuccess) {
++        error = std::string("LPTune CUDA edit: ") + cudaGetErrorString(rc);
++        return false;
++    }
++    basalt::log::info("basalt lptune", "applied slot=%d position=%lld layers=30 strength=%.8g",
++                      b, (long long) r.pos, (double) o.lptune_strength);
++    return true;
++}
++}  // namespace basalt::models::qwen4exp::serve
+diff --git a/src/models/qwen4exp/serve/session.cpp b/src/models/qwen4exp/serve/session.cpp
+index c8feb13..77c6e7b 100644
+--- a/src/models/qwen4exp/serve/session.cpp
++++ b/src/models/qwen4exp/serve/session.cpp
+@@ -175,6 +175,10 @@ bool Session::batch_forward(const basalt::model::BatchView& v, std::string& err)
+         ss[i] = static_cast<Session*>(v.ss[i]);   // the driver checked they are this model's
+         ss[i]->solo_win_ = false;                    // (a slot that ran alone before runs in this window's rows now)
+     }
++    if (e_.lptune_weights_) {
++        for (int i = 0; i < v.n; ++i)
++            if (v.reqs[i].first_continuation && !e_.edit_response(ss[i]->b_, v.reqs[i], err)) return false;
++    }
+     return e_.slot_windows(ss, v.reqs, v.n, err);
+ }
+ 
+@@ -258,6 +262,8 @@ Result Session::decode_window(const basalt::model::DecodeRequest& r) {
+     // a lone running slot takes the verifier's solo windows (captured graphs, no segment tables): faster than a batch window of one
+     solo_win_ = e_.solo() || e_.solo_enter(b_, r.pos);
+     if (solo_win_ || r.pos == 0) clear_drawn();
++    if (r.first_continuation && e_.lptune_weights_ && !e_.edit_response(b_, r, err))
++        return {Status::Error, err};
+     if (solo_win_) return e_.solo_window(*this, r);
+     if (e_.turns) return {Status::Error, "qwen4exp: the slot's solo windows could not start (no room for their graphs?)"};
+     if (r.pos == 0 && !e_.commit_settle(err)) return {Status::Error, err};
+diff --git a/src/program/cli/flag_help.inc b/src/program/cli/flag_help.inc
+index 3f9471a..8cb731f 100644
+--- a/src/program/cli/flag_help.inc
++++ b/src/program/cli/flag_help.inc
+@@ -182,6 +182,9 @@
+ "                       allocated at start and never trimmed. A start whose floor does not fit is refused with\n"
+ "                       the largest N that does. --max-context still caps each conversation.\n"
+ "  --mtp-max-t M        cap the MTP's windows at M tokens (0 = --spec; longer ones come from suffixes)\n"
++"  --lptune             serve Qwen4-35B with LPTune, one edit after the first token is selected\n"
++"  --lptune-file FILE   verified LPTune safetensors file (default lptune.safetensors beside the pack)\n"
++"  --lptune-strength F  strength for --lptune (default 1, zero leaves the state unchanged)\n"
+ "  --control-vector-scaled FILE:SCALE[,...]  a control vector GGUF on the residual stream (llama.cpp's\n"
+ "                       format; --control-vector FILE = scale 1).  --serve: requests switch it (cvec=0|1)\n"
+ "  --control-vector-layer-range A B  the layers it follows (inclusive; default 1 .. the last)\n"
+diff --git a/src/program/serve/session_request.cpp b/src/program/serve/session_request.cpp
+index baa83d4..a1c69c5 100644
+--- a/src/program/serve/session_request.cpp
++++ b/src/program/serve/session_request.cpp
+@@ -126,6 +126,7 @@ bool SessionRequest::run_window(int T, int e0, int&) {
+     d.tokens = window.data();
+     d.n_tokens = T;
+     d.pos = p;
++    d.first_continuation = !first_window && produced_n == 1 && reply_drawn() == 0 && ppl == nullptr;
+     const bool tail_only = e0 == T - 1 && T > 1 && req_logprobs < 0 && (gguard == nullptr || !gguard->on()) &&
+                            !script_guard.on && ppl == nullptr;
+     d.drawn_drafts = own_drafts_ && e0 == 0 && ppl == nullptr && T > 1;
+diff --git a/src/program/serve/slot_window.cpp b/src/program/serve/slot_window.cpp
+index dccd856..6cbfab3 100644
+--- a/src/program/serve/slot_window.cpp
++++ b/src/program/serve/slot_window.cpp
+@@ -121,6 +121,7 @@ void Runtime::slot_window_begin(int b, SlotWin& w, int limit) {
+     w.tree_acc = -1;
+     if (T > 1 && !w.from_sfx && !w.from_grammar) w.d.tree_accepted = &w.tree_acc;
+     w.d.sampling = &sp;
++    w.d.first_continuation = sl.produced == 1 && sl.drawn0 == 0;
+     w.d.drawn_drafts = !w.from_sfx && !grammar_added && T > 1;
+     if (sl.pen_n > 0) {
+         w.history.resize((size_t) T * sl.pen_n);
