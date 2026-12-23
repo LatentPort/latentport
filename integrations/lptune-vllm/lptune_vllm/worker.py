@@ -1,24 +1,16 @@
 """Worker class for the pinned NVIDIA vLLM runner. No global hooks."""
 import logging
-from pathlib import Path
 from vllm.v1.worker.gpu_worker import Worker
 from vllm.v1.worker.gpu.model_runner import GPUModelRunner
-from .cli import REVISIONS
 from .operator import Operator, first_decode, state_views
 
 log=logging.getLogger("vllm.lptune")
 
 
 def verify_base(config):
-    # The offline Hub resolver canonicalizes the repository ID to its snapshot.
-    path=Path(config.model)
-    identity_ok=any(
-        (config.model == repo or path.parts[-3:] == ("models--"+repo.replace("/", "--"),"snapshots",rev))
-        and config.revision == rev and config.tokenizer_revision == rev
-        for repo, rev in REVISIONS.items()
-    )
-    return (identity_ok
-            and config.hf_config.architectures==["Qwen4MoeForConditionalGeneration"])
+    # Weight format and repository name are irrelevant to a live state edit.
+    text = getattr(config,"hf_text_config",None) or getattr(config.hf_config,"text_config",config.hf_config)
+    return (getattr(text,"num_hidden_layers",None)==40 and getattr(text,"hidden_size",None)==2048)
 
 
 class LPTuneRunner(GPUModelRunner):

@@ -24,7 +24,12 @@ makes a learned edit to live internal state with zero changes to model weights.
 Across 100 matched coding evaluations with llama.cpp, LPTune used **37.0% fewer output tokens
 and 42.1% less time**. LPTune passed 64 cases and Native passed 63.
 
-[Install for llama.cpp or vLLM](docs/lptune/README.md) · [Get the release](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.0.0)
+```bash
+pip install lptune
+lptune serve qwen4
+```
+
+[Install for llama.cpp or vLLM](docs/lptune/README.md) · [Get the release](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.1.0)
 
 ## Get started
 

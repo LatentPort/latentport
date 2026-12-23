@@ -38,10 +38,9 @@ def package(source, binary, bundle, target, windows, launcher=None):
             raise ValueError("Adapter copy failed verification")
     (target/"README.txt").write_text(
         "Unsigned LPTune-Qwen4-35b-Efficient.\n"
-        "Run the matching installer beside the archive. Use the first shard of the original "
-        "three ggml-org Q4_K_M files. Requires one compatible NVIDIA GPU, CUDA 13 and cuBLAS.\n"
-        "llama-server -m Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf -ngl 99 "
-        "--lptune latentport/LPTune-Qwen4-35b-Efficient --lptune-strength 1.0\n"
+        "Use any Qwen4-35B GGUF. For split models, select the first file.\n"
+        "Requires one compatible NVIDIA GPU, CUDA 13 and cuBLAS.\n"
+        "llama-server -m model.gguf -ngl 99 --lptune --lptune-strength 1.0\n"
         "Without --lptune, the launcher prefers an existing llama-server on PATH.\n",
         encoding="utf-8")
     files=sorted(p for p in target.rglob("*") if p.is_file())

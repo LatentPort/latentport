@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77","wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lptune"
+version = "1.1.0"
+requires-python = ">=3.11"
+description = "Run Qwen4 with a learned edit to live internal state in llama.cpp or vLLM"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Simon P. Villani" }]
+dependencies = []
+
+[project.scripts]
+lptune = "lptune.cli:main"
+lptune-llama-server = "lptune.cli:llama_server"
+
+[project.entry-points."vllm.general_plugins"]
+lptune = "lptune._vllm.cli:register"
+
+[project.urls]
+Homepage = "https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient"
+Repository = "https://github.com/LatentPort/latentport"
+Documentation = "https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md"
+
+[tool.setuptools.packages.find]
+include = ["lptune*"]

@@ -15,7 +15,7 @@ tags:
 
 **LPTune used 37.0% fewer output tokens and 42.1% less time across 100 matched coding evaluations, with zero modifications to the underlying model weights. At Low reasoning effort, output tokens fell by 63.8%.**
 
-[Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.0.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.0.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
+[Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.1.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.1.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
 
 LPTune is a learned edit to the live internal state of [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B). It acts once per continuing assistant response, after the model has processed the prompt and selected the first token. It adds no prompt tokens. The same adapter works with Off, Low, High and XHigh.
 
@@ -27,40 +27,23 @@ The edit leaves the attention KV cache and convolution history untouched. On an 
 
 ## Quick start
 
-Choose **one** runtime. Both installers include the verified adapter. Supply the base model separately. Both integrations support one active sequence on one NVIDIA GPU. See the [installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.0.0/docs/lptune/README.md) for dependencies and troubleshooting.
-
-### llama.cpp
-
-Put all three original [Q4_K_M shards](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30) in one directory. Run the two lines for your platform from that directory. The first installs the LPTune build and verifies the downloaded archive. The second starts the server. The base model files alone total 32.9 GB. Allow additional GPU memory for the cache and workspace.
-
-**Linux x86-64 · SM89 · CUDA 13 and cuBLAS**
-
 ```bash
-curl -fsSL https://github.com/LatentPort/latentport/releases/download/lptune-v1.0.0/lptune -o ./lptune && bash ./lptune install llama.cpp
-"$HOME/.local/bin/llama-server" -m ./Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf -ngl 99 --lptune latentport/LPTune-Qwen4-35b-Efficient
+pip install lptune
+lptune serve qwen4
 ```
 
-**Windows x64 · SM120 · CUDA 13 and cuBLAS on PATH · Visual C++ x64 runtime**
+LPTune detects your GPU, finds a local model and asks before downloading missing files. Connect your OpenAI-compatible client to `http://127.0.0.1:8000/v1` and use model `qwen4`.
 
-```powershell
-Invoke-WebRequest -Uri 'https://github.com/LatentPort/latentport/releases/download/lptune-v1.0.0/lptune.ps1' -OutFile .\lptune.ps1 -ErrorAction Stop; .\lptune.ps1 install llama.cpp
-llama-server -m .\Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf -ngl 99 --lptune latentport/LPTune-Qwen4-35b-Efficient
-```
+Use any Qwen4-35B model or quantization your backend can load with the Qwen4-35B recurrent architecture. LPTune works on live memory independently of the model’s weight format.
 
-Existing servers are preserved. If the installer reports a command conflict, use the launcher path it prints. The binaries are unsigned. [Release checksums](https://github.com/LatentPort/latentport/releases/download/lptune-v1.0.0/SHA256SUMS)
+- **Your own GGUF** · `lptune serve qwen4 -m /path/to/model.gguf`
+- **vLLM** · `lptune serve vllm` or `lptune serve vllm -m org/model`
+- **OpenCode** · `lptune serve qwen4 --opencode`
+- **Half strength** · `lptune serve qwen4 --lptune-strength 0.5`
 
-### vLLM
+The default strength is `1.0`. Use `0` to leave the state unchanged. Reasoning effort stays under your control.
 
-For a fresh install use the [pinned Docker recipe](https://github.com/LatentPort/latentport/blob/lptune-v1.0.0/docs/lptune/README.md#vllm). If you already run vLLM `0.1.dev26393+gf247de72b` on Linux, install the plugin in that environment. Review the pinned [Qwen4 tokenizer code](https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/c93e56b88723044caa5fb44d752795e41f7a0cc8) before enabling it.
-
-```bash
-python -m pip install https://github.com/LatentPort/latentport/releases/download/lptune-v1.0.0/lptune_vllm-1.0.0-py3-none-any.whl#sha256=529691f2655d6621d15cbeca478cae81e8839b3a74da4cc04bdc75683b9e08ef
-vllm serve Qwen/Qwen4-35B-A3B --trust-remote-code --lptune latentport/LPTune-Qwen4-35b-Efficient
-```
-
-### Adjust strength
-
-The optional `--lptune-strength` multiplier defaults to `1.0`. Use `0.5` for a half-strength edit or `0` to leave the state unchanged. Reasoning effort stays under your control. Token savings were measured at `1.0` only. Changing strength does not set a token budget.
+Use Python 3.11+ and one NVIDIA GPU with room for the model, context and workspace. See the [installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) for hardware requirements and the `--lptune` flag in existing llama.cpp and vLLM setups.
 
 ## LPTune vs Native — All evaluations combined
 
@@ -88,7 +71,7 @@ These results describe this coding panel. Performance can vary by task, hardware
 ## Files
 
 - `lptune.safetensors` contains the FP32 state adapter (63,406,368 bytes).
-- `lptune.json` identifies the compatible model revision, tensor layout, scaling and default strength.
+- `lptune.json` records the reference model revision, tensor layout, scaling and default strength.
 - `evaluation.csv` contains the paired scores, output counts, tool calls and task times, grouped by anonymous issue ID and effort.
 
 Use the adapter through the LPTune integration. Keep the base weights separate. The adapter is licensed under Apache-2.0. The base model and inference runtimes retain their own terms.

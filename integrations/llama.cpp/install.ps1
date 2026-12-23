@@ -42,7 +42,7 @@ if ($Action -eq 'install') {
         if (-not (Test-Path -LiteralPath $archive)) {
             if ($env:HF_HUB_OFFLINE -eq '1') { throw "Missing local archive $archive" }
             $partial = Join-Path $PSScriptRoot ([Guid]::NewGuid().ToString('N') + '.part')
-            Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/LatentPort/latentport/releases/download/lptune-v1.0.0/@ARCHIVE@' -OutFile $partial
+            Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/LatentPort/latentport/releases/download/lptune-v1.1.0/@ARCHIVE@' -OutFile $partial
             if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ne $expected) {
                 throw 'LPTune archive verification failed.'
             }

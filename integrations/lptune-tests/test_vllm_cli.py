@@ -16,7 +16,7 @@ def test_without_flag():
 
 @pytest.mark.parametrize("extra",[["--worker-cls","anything"],["--enable-prefix-caching"],
                                   ["-tp","2"],["--max-num-seqs","3"],["--additional-config",'{"lptune":{}}'],
-                                  ["--lptune=duplicate"],["--revision","main"],["--model-impl","transformers"]])
+                                  ["--lptune=duplicate"],["--revision","main","--revision","other"],["--model-impl","transformers"]])
 def test_conflicts(extra):
     with pytest.raises(ValueError):
         cli.build_args(["serve",cli.BASE,"--lptune","local",*extra],REFERENCE)
@@ -48,10 +48,16 @@ def test_pinned_nvfp4_gpu_residency(monkeypatch, tmp_path):
     for flag in ("--revision", "--tokenizer-revision"):
         assert argv[argv.index(flag)+1] == cli.REVISIONS[cli.NVFP4]
     assert json.loads(argv[argv.index("--engram-config")+1]) == {"cpu_offload":False,"disk_offload":False}
-    with pytest.raises(ValueError, match="pinned"):
-        cli.build_args(request+["--revision", cli.REVISION], REFERENCE)
-    with pytest.raises(ValueError, match="supported Qwen4"):
-        cli.build_args(["serve","other/Qwen4","--lptune",cli.ADAPTER], REFERENCE)
+    custom=cli.build_args(request+["--revision","my-branch"], REFERENCE)
+    assert custom[custom.index("--revision")+1]=="my-branch"
+
+
+@pytest.mark.parametrize("model", ["someone/custom-quant","/my/model"])
+def test_weight_format_owned_by_engine(monkeypatch,tmp_path,model):
+    monkeypatch.setattr(cli,"resolve",lambda _: tmp_path)
+    args=cli.build_args(["serve",model,"--lptune","--quantization","awq","--load-format","auto"], REFERENCE)
+    assert args[1]==model and args[args.index("--quantization")+1]=="awq"
+    assert "--trust-remote-code" not in args and "--revision" not in args
 
 
 def test_plugin_registration():

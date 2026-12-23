@@ -143,7 +143,7 @@ void arguments(int & argc, char ** argv) {
     for (int i=1;i<argc;++i) {
         std::string arg(argv[i]);
         if (arg=="--help" || arg=="-h") {
-            fprintf(stdout,"  --lptune ID|DIR    Enable LPTune-Qwen4-35b-Efficient on Qwen4 Q4_K_M. One GPU, one slot.\n");
+            fprintf(stdout,"  --lptune [ID|DIR]    Enable LPTune-Qwen4-35b-Efficient on Qwen4-35B. One GPU, one slot.\n");
         }
         if (arg=="--help" || arg=="-h") {
             fprintf(stdout,"  --lptune-strength N    Scale the edit (default 1.0, zero disables it).\n");
@@ -165,8 +165,7 @@ void arguments(int & argc, char ** argv) {
         } else if (arg=="--lptune" || arg.rfind("--lptune=",0)==0) {
             require(!enabled(),"duplicate --lptune");
             if (arg=="--lptune") {
-                require(++i<argc,"missing --lptune argument");
-                selected=argv[i];
+                selected=(i+1<argc && argv[i+1][0]!='-') ? argv[++i] : id;
             } else { selected=arg.substr(9); }
             require(enabled() && selected[0]!='-',"expected adapter ID or directory");
         } else { argv[next++]=argv[i]; }
@@ -188,18 +187,8 @@ void configure(common_params & p, bool instance) {
     p.n_cache_reuse=0;
     p.n_ctx_checkpoints=0;
 }
-void prepare(const std::string & model) {
+void prepare(const std::string &) {
     if (prepared) { return; }
-    auto path = fs::path(model);
-    auto name = path.filename().string();
-    auto pos = name.rfind("-00001-of-00003.gguf");
-    require(pos!=std::string::npos && pos+20==name.size(),"select shard 1 of the certified ggml-org Q4_K_M set");
-    fprintf(stderr,"LPTune checking model shards and adapter integrity\n");
-    verify(path,10948032ULL,"3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c");
-    verify(path.parent_path()/(name.substr(0,pos)+"-00002-of-00003.gguf"),27989660224ULL,
-           "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634");
-    verify(path.parent_path()/(name.substr(0,pos)+"-00003-of-00003.gguf"),4897230240ULL,
-           "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7");
     auto dir = resolve();
     std::ifstream input(dir/"lptune.safetensors",std::ios::binary);
     std::vector<float> src(n+n/128), dst(src.size());
@@ -215,6 +204,9 @@ void prepare(const std::string & model) {
     prepared=true;
 }
 void check(llama_context * ctx) {
+    const auto * model = llama_get_model(ctx);
+    require(llama_model_n_embd(model)==2048 && llama_model_n_layer(model)==40,
+            "requires Qwen4-35B recurrent layout");
     auto r = recurrent(ctx);
     for (int i=0;i<40;i++) {
         auto s = r->s_l.at(i);

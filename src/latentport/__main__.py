@@ -101,6 +101,8 @@ def doctor(backend="gguf"):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="LatentPort installation, diagnostics and demo")
     commands = parser.add_subparsers(dest="command", required=True)
+    from .lptune.serve import add_arguments as serve_options
+    serve_options(commands.add_parser("serve", help="Run Qwen4 with LPTune on localhost"))
     native = commands.add_parser("install-native", help="Install verified prebuilt binaries")
     native.add_argument("--no-cuda", action="store_true", help="Use existing Windows CUDA runtime libraries")
     check = commands.add_parser("doctor", help="Report readiness without downloading models")
@@ -134,6 +136,9 @@ def main(argv=None):
 
 
 def dispatch(args):
+    if args.command == "serve":
+        from .lptune.serve import serve
+        return serve(args)
     if args.command == "install-native":
         install_native(with_cuda=not args.no_cuda)
         return 0

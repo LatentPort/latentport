@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.20
+
+- Added local Qwen4 serving with LPTune, GPU detection, automatic setup and verified, resumable model downloads.
+- Added optional OpenCode provider setup and configurable edit strength.
+
 ## 0.4.19
 
 - Add Muse Glimmer 1.5 30B text compaction through `load_model()` and `State.compact()` for BF16, NF4 and Meta's INT4 Q4_K GGUF.

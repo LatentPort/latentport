@@ -12,12 +12,12 @@ def server(*args):
 
 
 def test_server_usage():
-    result=server("--help")
-    assert result.returncode==0 and "--lptune ID|DIR" in result.stdout
+    result=server("--lptune","--help")
+    assert result.returncode==0 and "--lptune [ID|DIR]" in result.stdout
     assert "LPTune-Qwen4-35b-Efficient" in result.stdout
 
 
-@pytest.mark.parametrize("args,reason",[(["--lptune"],"missing"),(["--lptune","--port","8888"],"expected adapter"),
+@pytest.mark.parametrize("args,reason",[(["--lptune="],"expected adapter"),
                                        (["--lptune=id","--lptune=dir"],"duplicate"),
                                        (["--lptune=dir","-np","2"],"requires one model")])
 def test_server_negative(args,reason):

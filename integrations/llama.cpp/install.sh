@@ -29,7 +29,7 @@ else
         [[ "${HF_HUB_OFFLINE:-0}" != 1 ]] || { echo "Missing local archive $archive" >&2; exit 1; }
         partial=$(mktemp "$folder/.lptune-download-XXXXXXXX")
         curl -q -fSL --proto '=https' --proto-redir '=https' \
-            "https://github.com/LatentPort/latentport/releases/download/lptune-v1.0.0/@ARCHIVE@" -o "$partial"
+            "https://github.com/LatentPort/latentport/releases/download/lptune-v1.1.0/@ARCHIVE@" -o "$partial"
         [[ $(sha256sum < "$partial") == "$expected  -" ]] ||
             { echo 'LPTune archive verification failed.' >&2; exit 1; }
         mv -n -- "$partial" "$archive"
