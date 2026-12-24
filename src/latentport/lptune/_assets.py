@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from .bundle import DIGEST, inspect_bundle, sha256
+from .bundle import DIGEST, FILE, inspect_bundle, resolve, sha256
 
 REV = "06c1bf24df22f0045948928730f4ac8169a81f30"
 GGUF = "ggml-org/Qwen4-35B-A3B-GGUF"
@@ -51,13 +51,22 @@ COMPACT = tuple(
     ), 1)
 )
 DOWNLOADS = {items[0].name: items for items in (SHARDS,COMPACT)}
-SERVERS = {
+BUNDLED_SERVERS = {
     "Windows": Asset(RELEASE + "LPTune-Qwen4-35b-Efficient-llama-windows-sm120.zip",
                      123889644, "6275ba40d727f83e4bdd86e529dae379e8ab9e834009196a040c777f951da495"),
     "Linux": Asset(RELEASE + "LPTune-Qwen4-35b-Efficient-llama-linux-sm89.tar.gz",
                    123132336, "4f2ff9ca62ad9b773ff7e667284d3e4f8ffbae0f0568157db6396c060455e03c"),
 }
-PLUGIN = Asset(RELEASE + "lptune_vllm-1.1.0-py3-none-any.whl", 58910474, "2cdc07e74151274b98c4115a784fe691442acc5305cbbb2ebc1c5c86633185b1")
+BUNDLED_PLUGIN = Asset(RELEASE + "lptune_vllm-1.1.0-py3-none-any.whl", 58910474, "2cdc07e74151274b98c4115a784fe691442acc5305cbbb2ebc1c5c86633185b1")
+RUNTIME = "https://github.com/LatentPort/latentport/releases/download/lptune-v1.2.1/"
+SERVERS = {
+    "Windows": Asset(RUNTIME + "lptune-runtime-windows-sm120.zip",
+                     64685926, "0166a56666239b7a4fb4ab5078a4bf574bf97bfa2991fd6bbca2e8143142c762"),
+    "Linux": Asset(RUNTIME + "lptune-runtime-linux-sm89.tar.gz",
+                   64069769, "e7b78943aaa1f32c76c2fb83290fb28514069ae87367673ebafc1bc0ba6752b2"),
+}
+PLUGIN = Asset(RUNTIME + "lptune_vllm-1.2.1-py3-none-any.whl", 14814,
+               "bdec5063de0814eb285565fa287aee1a318a7b8948f0c071d64033837f35ffd7")
 LIBS = {
     "Linux": (
         Asset(NVIDIA + "cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-13.0.48-archive.tar.xz",
@@ -165,6 +174,33 @@ def prepare(assets, yes, extra=""):
         confirm(f"LPTune needs the following files in {cache()}\n" + "\n".join(items), yes)
         for asset in missing:
             fetch(asset, artifact(asset))
+
+
+def prepare_runtime(runtime, previous, yes, extra="", libs=()):
+    """Keep verified all-in-one installations usable, including offline."""
+    if valid(artifact(previous), previous):
+        prepare([previous, *libs], yes, extra)
+        return previous, None
+    try:
+        adapter = resolve(offline=True)
+    except FileNotFoundError:
+        adapter = None
+        extra = "\n  ".join(x for x in (extra, "LPTune adapter from Hugging Face (63.4 MB)") if x)
+    prepare([runtime, *libs], yes, extra)
+    return runtime, adapter if adapter is not None else resolve()
+
+
+def stage_adapter(source, target):
+    """Stage only verified adapter files inside the runtime's private directory."""
+    if source is None:
+        inspect_bundle(target)
+        return
+    inspect_bundle(source)
+    target.mkdir(parents=True, exist_ok=False)
+    meta = source / "lptune.json"
+    shutil.copyfile(meta if meta.exists() else source / "config.json", target / "lptune.json")
+    shutil.copyfile(source / FILE, target / FILE)
+    inspect_bundle(target)
 
 
 def gguf_header(path):
@@ -353,7 +389,7 @@ def unpack(asset, destination, *, libraries=False):
                 path = Path(asset.name[:12]+"-"+lib)
             else:
                 return
-        elif asset != PLUGIN:
+        elif asset not in (PLUGIN, BUNDLED_PLUGIN):
             path = Path(*path.parts[1:])
         if not path.parts:
             raise ValueError("Empty archive path")
@@ -373,7 +409,7 @@ def unpack(asset, destination, *, libraries=False):
                 if member.isfile():
                     with tar.extractfile(member) as stream:
                         copy(member.name, stream)
-    if asset in SERVERS.values():
+    if asset in BUNDLED_SERVERS.values():
         inspect_bundle(destination/"cache"/"lptune"/DIGEST)
-        if asset == SERVERS["Linux"]:
-            (destination/"llama-server").chmod(0o700)
+    if asset in (SERVERS["Linux"], BUNDLED_SERVERS["Linux"]):
+        (destination/"llama-server").chmod(0o700)

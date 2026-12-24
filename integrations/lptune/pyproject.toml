@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lptune"
-version = "1.2.0"
+version = "1.2.1"
 requires-python = ">=3.11"
 description = "Run Qwen4 with a learned edit to live internal state in llama.cpp, vLLM or Basalt"
 readme = "README.md"

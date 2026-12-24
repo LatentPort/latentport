@@ -21,4 +21,6 @@ LPTune detects your GPU, finds compatible local model files and asks before down
 
 [llama.cpp, vLLM and Basalt setup and troubleshooting](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md)
 
+The first launch downloads the adapter configuration and weights from Hugging Face when needed. All three backends reuse the same verified adapter cache. Existing self-contained installations keep working offline.
+
 The default vLLM models use pinned Qwen4 tokenizer code. Serving stays on localhost. Model and runtime downloads are separate from the Python package. The inference servers and base model retain their own licenses.

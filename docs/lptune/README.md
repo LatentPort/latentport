@@ -1,6 +1,6 @@
 # LPTune for Qwen4-35B-A3B
 
-[Model and results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) · [Release downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.2.0) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm) · [Basalt source](../../integrations/basalt)
+[Model and results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) · [Release downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.2.1) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm) · [Basalt source](../../integrations/basalt)
 
 **Native performance.** LPTune makes a learned edit to live internal state once per continuing assistant response. It leaves the underlying model weights and prompt unchanged. In 100 matched coding evaluations with llama.cpp, LPTune passed 64 and Native passed 63. LPTune used **37.0% fewer output tokens and 42.1% less time**. At Low it used **63.8% fewer output tokens**. See the [complete results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient#lptune-vs-native-all-evaluations-combined).
 
@@ -40,6 +40,8 @@ The Basalt integration disables cross-request prompt and conversation cache reus
 
 ## Local models and downloads
 
+The Python launcher downloads the adapter directly from [Hugging Face](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) on first use. It checks `config.json` against the expected configuration before accepting `lptune.safetensors`. The same cache works with llama.cpp, vLLM and Basalt. Older verified bundles remain usable offline. The original `lptune.json` filename is retained for compatibility.
+
 The launcher searches the working directory, common model folders, the Hugging Face cache, LM Studio and the LPTune cache. Set `LPTUNE_MODEL_DIR` to add your models folder. For split GGUFs, keep the files together and pass any shard to `-m`. Use a directory or a Hugging Face model ID with vLLM. Explicit local files take priority.
 
 If no local model is found, the default llama.cpp download is about 28–33 GB depending on free GPU memory. The default vLLM download is about 47 GB. Allow additional space for runtime files and GPU memory for context. Automatic setup uses Windows x64 with an NVIDIA SM120 GPU or Linux x64 with NVIDIA Ada or newer for llama.cpp. Use a CUDA 13 compatible driver and the Visual C++ runtime on Windows. Linux requires OpenSSL 3 and libgomp. The launcher locates or downloads CUDA user-space libraries. Drivers and Docker are system prerequisites.
@@ -76,7 +78,7 @@ Both integrations use one active sequence on one GPU. They apply the edit once a
 
 ## Building from source
 
-Use a clean checkout of the [release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.2.0). Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
+Use a clean checkout of the [release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.2.1). Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
 
 - **Linux** · Run `bash integrations/llama.cpp/build-linux.sh BUILD` with CMake, a compatible C++ toolchain, CUDA 13 development headers, OpenSSL development files and Python. Set `CUDA_ARCH` to your device target. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/build/bin/llama-server BUNDLE OUTPUT`.
 - **Windows** · Run `.\integrations\llama.cpp\build-windows.ps1 -BuildFolder BUILD` from an x64 developer shell with Ninja and CUDA 13. Use a supported MSVC toolchain such as 14.44. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/win/bin/llama-server.exe BUNDLE OUTPUT --launcher BUILD/launcher.exe`.

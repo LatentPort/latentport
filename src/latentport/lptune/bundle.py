@@ -68,6 +68,8 @@ def manifest():
 def inspect_bundle(path):
     path = Path(path)
     meta = path / "lptune.json"
+    if not meta.exists():
+        meta = path / "config.json"
     if meta.stat().st_size != len(manifest()) or meta.read_bytes() != manifest():
         raise ValueError("Incorrect LPTune manifest or incompatible runtime")
     file = path / FILE
@@ -107,7 +109,10 @@ def resolve(identifier=ADAPTER, *, offline=False):
     with tempfile.TemporaryDirectory(dir=dest) as staging:
         staging = Path(staging)
         for name, size in (("lptune.json", len(manifest())), (FILE, spec()["bytes"])):
-            url = f"https://huggingface.co/{ADAPTER}/resolve/main/{name}"
+            # Fetch the canonical Hub config, retaining the local name expected
+            # by previously released native readers. Verify it before weights.
+            remote = "config.json" if name == "lptune.json" else name
+            url = f"https://huggingface.co/{ADAPTER}/resolve/main/{remote}"
             with urlopen(url, timeout=60) as response, (staging / name).open("wb") as output:
                 if not response.url.startswith("https://"):
                     raise ValueError("Expected HTTPS")

@@ -117,7 +117,7 @@ fs::path resolve() {
     const auto tmp = parent/("lptune-part-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     require(fs::create_directory(tmp),"cannot create adapter download directory");
     try {
-        fetch(tmp/"lptune.json","lptune.json","1029");
+        fetch(tmp/"lptune.json","config.json","1029");
         verify(tmp/"lptune.json",1029,meta);
         fetch(tmp/"lptune.safetensors","lptune.safetensors","63406368");
         verify_folder(tmp);

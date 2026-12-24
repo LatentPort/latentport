@@ -172,10 +172,11 @@ def cpp(args, gpu, system, env):
     if plan and missing and gpu["free"]*2**20 < assets.model_bytes(plan):
         raise RuntimeError(f"The model files require {assets.model_bytes(plan)/1e9:.1f} GB plus context and workspace. "
                            "Use -m with a smaller Qwen4-35B quant or free GPU memory. Run with --check to test the runtime alone.")
-    assets.prepare([server,*libs],args.yes,model)
+    server, adapter = assets.prepare_runtime(server, assets.BUNDLED_SERVERS[system], args.yes, model, libs)
     with tempfile.TemporaryDirectory(dir=assets.cache(),prefix="llama-") as folder:
         root = Path(folder)
         assets.unpack(server,root)
+        assets.stage_adapter(adapter, root/"cache"/"lptune"/assets.DIGEST)
         for lib in libs:
             assets.unpack(lib,root/"cuda",libraries=True)
         if libs:
@@ -246,10 +247,11 @@ def vllm(args, gpu, env):
         confirm_model(str(local or model),revision,args.yes,docker=pull)
     elif pull:
         assets.confirm("The runtime check needs the pinned vLLM Docker image.",args.yes)
-    assets.prepare([assets.PLUGIN],args.yes)
+    plugin, adapter = assets.prepare_runtime(assets.PLUGIN, assets.BUNDLED_PLUGIN, args.yes)
     with tempfile.TemporaryDirectory(dir=assets.cache(),prefix="vllm-") as folder:
         root = Path(folder)
-        assets.unpack(assets.PLUGIN,root)
+        assets.unpack(plugin,root)
+        assets.stage_adapter(adapter, root/"lptune_vllm"/"adapter")
         flags = vllm_args(args.port,args.strength,docker,model,revision)
         if docker:
             if local:
