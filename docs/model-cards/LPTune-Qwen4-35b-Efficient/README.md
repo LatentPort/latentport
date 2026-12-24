@@ -24,13 +24,19 @@ tags:
 - gated-deltanet
 ---
 
+[![LPTune by LatentPort. Efficient reasoning. Zero weight changes.](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/lptune-banner.png)](https://latentport.com/lptune)
+
+[latentport.com](https://latentport.com) · [simon@latentport.com](mailto:simon@latentport.com)
+
 # LPTune-Qwen4-35b-Efficient
+
+**LPTune is a free, open-source method that helps coding agents solve tasks with fewer output tokens.** That can mean less time waiting for a fix and lower costs when you pay per token. After the model chooses its first token, LPTune makes one learned adjustment to its live recurrent memory before generation continues. Your prompt and the model’s weights stay unchanged.
 
 **Native performance. LPTune used 37.0% fewer output tokens and 42.1% less time across 100 matched coding evaluations, with zero modifications to the underlying model weights. At Low reasoning effort, output tokens fell by 63.8%.**
 
 [Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.3.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.3.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
 
-LPTune is a learned edit to the live internal state of [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B). It acts once per continuing assistant response, after the model has processed the prompt and selected the first token. It adds no prompt tokens. The same adapter works with Off, Low, High and XHigh.
+The same [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) adapter works with Off, Low, High and XHigh.
 
 ## How the model weights stay unchanged
 

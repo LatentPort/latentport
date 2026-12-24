@@ -24,11 +24,17 @@ tags:
 - gated-deltanet
 ---
 
+[![LPTune by LatentPort. Efficient reasoning. Zero weight changes.](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient/resolve/main/lptune-banner.png)](https://latentport.com/lptune)
+
+[latentport.com](https://latentport.com) · [simon@latentport.com](mailto:simon@latentport.com)
+
 # LPTune-Qwen3.8-27b-Efficient
+
+**LPTune is a free, open-source method that helps coding agents solve tasks with fewer output tokens.** That can mean less time waiting for a fix and lower costs when you pay per token. After the model chooses its first token, LPTune makes one learned adjustment to its live recurrent memory before generation continues. Your prompt and the model’s weights stay unchanged.
 
 **42.1% fewer output tokens per successful coding task** in a selected comparison of 47 runs where both native Qwen3.8-27B and LPTune passed the same tests. Average output fell from **8,774 to 5,084 tokens**.
 
-LPTune is a free, open-source adapter for [Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B). It makes one learned edit to live recurrent memory per continuing assistant response. It leaves the model weights and prompt unchanged.
+This adapter works with [Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B) in llama.cpp, vLLM and Basalt.
 
 [Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.4.0/docs/lptune/README.md) · [Paired token counts](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient/blob/main/evaluation.csv)
 

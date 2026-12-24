@@ -1,3 +1,11 @@
+[![LPTune by LatentPort. Efficient reasoning. Zero weight changes.](https://raw.githubusercontent.com/LatentPort/latentport/main/docs/assets/lptune-banner.png)](https://latentport.com/lptune)
+
+[latentport.com](https://latentport.com) · [simon@latentport.com](mailto:simon@latentport.com)
+
+**LPTune is a free, open-source method that helps coding agents solve tasks with fewer output tokens.** That can mean less time waiting for a fix and lower costs when you pay per token. After the model chooses its first token, LPTune makes one learned adjustment to its live recurrent memory before generation continues. Your prompt and the model’s weights stay unchanged.
+
+LPTune works with llama.cpp, vLLM and Basalt.
+
 # LatentPort
 
 **LatentPort makes LLM internal states programmable.**
@@ -18,10 +26,6 @@ combine contexts, or branch and save state for later use.
 [![PyPI](https://img.shields.io/pypi/v/latentport)](https://pypi.org/project/latentport/)
 
 ## LPTune
-
-**LPTune helps coding agents use fewer output tokens without changing the model’s weights or your prompt.** It works with llama.cpp, vLLM and Basalt.
-
-The model reads the prompt and samples the first token normally. If the response continues, LPTune applies one learned edit to the model’s live recurrent memory. The model then generates the rest of the response on its own.
 
 | Supported model | Server ID | Output token savings | Comparison |
 | --- | --- | ---: | --- |
