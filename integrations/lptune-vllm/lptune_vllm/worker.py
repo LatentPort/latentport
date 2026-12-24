@@ -2,15 +2,16 @@
 import logging
 from vllm.v1.worker.gpu_worker import Worker
 from vllm.v1.worker.gpu.model_runner import GPUModelRunner
+from .bundle import DENSE_DIGEST, DENSE, ADAPTER
 from .operator import Operator, first_decode, state_views
 
 log=logging.getLogger("vllm.lptune")
 
 
-def verify_base(config):
+def verify_base(config, dense=False):
     # Weight format and repository name are irrelevant to a live state edit.
     text = getattr(config,"hf_text_config",None) or getattr(config.hf_config,"text_config",config.hf_config)
-    return (getattr(text,"num_hidden_layers",None)==40 and getattr(text,"hidden_size",None)==2048)
+    return (getattr(text,"num_hidden_layers",None),getattr(text,"hidden_size",None)) == ((64,5120) if dense else (40,2048))
 
 
 class LPTuneRunner(GPUModelRunner):
@@ -20,7 +21,9 @@ class LPTuneRunner(GPUModelRunner):
             if (config.scheduler_config.scheduler_cls != __package__+".scheduler.LPTuneScheduler"
                     or config.scheduler_config.async_scheduling):
                 raise RuntimeError("LPTune prefix caching requires its isolated scheduler")
-        if (not verify_base(config.model_config) or
+        self.dense = config.additional_config["lptune"]["sha256"] == DENSE_DIGEST
+        self.adapter = DENSE if self.dense else ADAPTER
+        if (not verify_base(config.model_config, self.dense) or
             config.speculative_config is not None or not config.model_config.enforce_eager or
             config.lora_config is not None or config.scheduler_config.max_num_seqs!=1 or
             (pc.tensor_parallel_size,pc.pipeline_parallel_size,pc.data_parallel_size)!=(1,1,1)):
@@ -33,8 +36,8 @@ class LPTuneRunner(GPUModelRunner):
     def initialize_kv_cache(self,*args,**kwargs):
         super().initialize_kv_cache(*args,**kwargs)
         self.lptune_views=state_views(self.compilation_config.static_forward_context,
-                                   self.kv_cache_config.kv_cache_groups)
-        log.info("LPTune-Qwen4-35b-Efficient, 30/30 verified layers, FP32, one edit per response, strength=%g", self.lptune.strength)
+                                   self.kv_cache_config.kv_cache_groups, self.dense)
+        log.info("%s, %d verified layers, FP32, one edit per response, strength=%g", self.adapter, len(self.lptune_views), self.lptune.strength)
 
     def finish_requests(self,scheduler_output):
         if scheduler_output.preempted_req_ids:
@@ -56,7 +59,7 @@ class LPTuneRunner(GPUModelRunner):
                     raise RuntimeError("LPTune did not find the prompt's final state block")
             self.lptune.apply(self.lptune_views,tables,column)
             self.edited.add(input_batch.req_ids[0])
-            log.info("LPTune-Qwen4-35b-Efficient applied to 30 layers")
+            log.info("%s applied to %d layers", self.adapter, len(self.lptune_views))
         return tables,slots
 
 

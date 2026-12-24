@@ -28,10 +28,25 @@ extern char **environ;
 namespace lptune {
 namespace fs = std::filesystem;
 namespace {
-constexpr auto id = "latentport/LPTune-Qwen4-35b-Efficient";
-constexpr auto sha = "8614f0cfdfc876b8bc3d4d9bb8e64223b96bce10ad52cf31ecadc74b2280c6b8";
-constexpr auto meta = "314cc44fb2488398b748f3ed39b0fedf724af279f1cab84664f9bae8fc63068c";
-constexpr int d = 32*128*128, n = 30*d;
+struct profile {
+    const char * id;
+    const char * sha;
+    const char * meta;
+    int manifest_bytes, tensor_bytes, width, layers, heads;
+};
+constexpr profile q4 = {
+    "latentport/LPTune-Qwen4-35b-Efficient",
+    "8614f0cfdfc876b8bc3d4d9bb8e64223b96bce10ad52cf31ecadc74b2280c6b8",
+    "314cc44fb2488398b748f3ed39b0fedf724af279f1cab84664f9bae8fc63068c",
+    1029, 63406368, 2048, 40, 32
+};
+constexpr profile q38 = {
+    "latentport/LPTune-Qwen3.8-27b-Efficient",
+    "2f7da371c4c2ed3d7c440b36f830f39e708ab0a90a58930f6c43777384adb195",
+    "5dd5bb2ec6b961cb5e3bdabacde5aac4c92ffe070a5510893840c1dcf26f97a6",
+    1174, 152174880, 5120, 64, 48
+};
+const profile * active = &q4;
 std::string selected;
 float strength = 1.0f;
 bool prepared = false;
@@ -72,7 +87,7 @@ void verify(const fs::path & path, uintmax_t size, const std::string & expected)
 }
 
 void fetch(const fs::path & output, const char * name, const char * limit) {
-    const std::string url = std::string("https://huggingface.co/")+id+"/resolve/main/"+name;
+    const std::string url = std::string("https://huggingface.co/")+active->id+"/resolve/main/"+name;
 #ifdef _WIN32
     wchar_t sys[MAX_PATH];
     const auto count = GetSystemDirectoryW(sys, MAX_PATH);
@@ -94,11 +109,11 @@ void fetch(const fs::path & output, const char * name, const char * limit) {
 #endif
 }
 void verify_folder(const fs::path & p) {
-    verify(p/"lptune.json",1029,meta);
-    verify(p/"lptune.safetensors",63406368,sha);
+    verify(p/"lptune.json",active->manifest_bytes,active->meta);
+    verify(p/"lptune.safetensors",active->tensor_bytes,active->sha);
 }
 fs::path resolve() {
-    if (selected!=id && selected!="latentport/LPTune-Qwen4-35B-Efficient") { verify_folder(selected); return selected; }
+    if (selected!=active->id) { verify_folder(selected); return selected; }
     const auto home = std::getenv("LATENTPORT_HOME");
     const auto user = std::getenv(
 #ifdef _WIN32
@@ -109,7 +124,7 @@ fs::path resolve() {
     );
     require(home || user,"set LATENTPORT_HOME or pass a local folder");
     auto parent = (home ? fs::path(home) : fs::path(user)/".cache"/"latentport")/"lptune";
-    auto dest = parent/sha;
+    auto dest = parent/active->sha;
     if (fs::exists(dest)) { verify_folder(dest); return dest; }
     const char * offline = std::getenv("HF_HUB_OFFLINE");
     require(!offline || std::string(offline)=="0","offline cache miss; supply a local folder");
@@ -117,9 +132,9 @@ fs::path resolve() {
     const auto tmp = parent/("lptune-part-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     require(fs::create_directory(tmp),"cannot create adapter download directory");
     try {
-        fetch(tmp/"lptune.json","config.json","1029");
-        verify(tmp/"lptune.json",1029,meta);
-        fetch(tmp/"lptune.safetensors","lptune.safetensors","63406368");
+        fetch(tmp/"lptune.json","config.json",std::to_string(active->manifest_bytes).c_str());
+        verify(tmp/"lptune.json",active->manifest_bytes,active->meta);
+        fetch(tmp/"lptune.safetensors","lptune.safetensors",std::to_string(active->tensor_bytes).c_str());
         verify_folder(tmp);
         std::error_code ec;
         fs::rename(tmp,dest,ec);
@@ -129,9 +144,9 @@ fs::path resolve() {
 }
 llama_memory_recurrent * recurrent(llama_context * ctx) {
     auto * hybrid = dynamic_cast<llama_memory_hybrid *>(llama_get_memory(ctx));
-    require(hybrid!=nullptr,"requires Qwen4 hybrid memory");
+    require(hybrid!=nullptr,"requires hybrid memory");
     auto * r = hybrid->get_mem_recr();
-    require(r && r->size==1 && !r->n_rs_seq && !r->rs_replay && r->s_l.size()>=40,
+    require(r && r->size==1 && !r->n_rs_seq && !r->rs_replay && r->s_l.size()>=(size_t) active->layers,
             "requires one sequence without rollback or replay");
     return r;
 }
@@ -143,7 +158,7 @@ void arguments(int & argc, char ** argv) {
     for (int i=1;i<argc;++i) {
         std::string arg(argv[i]);
         if (arg=="--help" || arg=="-h") {
-            fprintf(stdout,"  --lptune [ID|DIR]    Enable LPTune-Qwen4-35b-Efficient on Qwen4-35B. One GPU, one slot.\n");
+            fprintf(stdout,"  --lptune [ID|DIR]    Enable LPTune on Qwen4-35B or Qwen3.8-27B. One GPU, one slot.\n");
         }
         if (arg=="--help" || arg=="-h") {
             fprintf(stdout,"  --lptune-strength N    Scale the edit (default 1.0, zero disables it).\n");
@@ -165,7 +180,7 @@ void arguments(int & argc, char ** argv) {
         } else if (arg=="--lptune" || arg.rfind("--lptune=",0)==0) {
             require(!enabled(),"duplicate --lptune");
             if (arg=="--lptune") {
-                selected=(i+1<argc && argv[i+1][0]!='-') ? argv[++i] : id;
+                selected=(i+1<argc && argv[i+1][0]!='-') ? argv[++i] : "@auto";
             } else { selected=arg.substr(9); }
             require(enabled() && selected[0]!='-',"expected adapter ID or directory");
         } else { argv[next++]=argv[i]; }
@@ -192,45 +207,59 @@ void configure(common_params & p, bool instance) {
 }
 void prepare(const std::string &) {
     if (prepared) { return; }
+    if (selected == "@auto") return;  // Select by the loaded architecture in check().
+    if (selected == "latentport/LPTune-Qwen4-35B-Efficient") selected = q4.id;
+    if (selected == "latentport/LPTune-Qwen3.8-27B-Efficient") selected = q38.id;
+    if (selected == q38.id || (selected != q4.id &&
+            fs::file_size(fs::path(selected)/"lptune.safetensors") == (uintmax_t)q38.tensor_bytes)) active = &q38;
     auto dir = resolve();
+    const int heads = active->heads;
+    const int count = active->layers * 3 / 4;
+    const int n = count * heads * 128 * 128;
     std::ifstream input(dir/"lptune.safetensors",std::ios::binary);
     std::vector<float> src(n+n/128), dst(src.size());
     input.seekg(288);
     require(bool(input.read((char*)src.data(),src.size()*sizeof(float))),"incomplete adapter");
-    for (int l=0;l<30;l++) for (int h=0;h<32;h++) for (int k=0;k<128;k++) {
-        const int tiled = (l*32+h)*128+k;
-        const int grouped = (l*32+(h%16)*2+h/16)*128+k;
+    for (int l=0;l<count;l++) for (int h=0;h<heads;h++) for (int k=0;k<128;k++) {
+        const int tiled = (l*heads+h)*128+k;
+        const int grouped = (l*heads+(h%16)*(heads/16)+h/16)*128+k;
         dst[n+tiled]=src[n+grouped];
-        for (int v=0;v<128;v++) { dst[(l*32+h)*128*128+v*128+k]=src[grouped*128+v]; }
+        for (int v=0;v<128;v++) { dst[(l*heads+h)*128*128+v*128+k]=src[grouped*128+v]; }
     }
     upload(dst);
     prepared=true;
 }
 void check(llama_context * ctx) {
     const auto * model = llama_get_model(ctx);
-    require(llama_model_n_embd(model)==2048 && llama_model_n_layer(model)==40,
-            "requires Qwen4-35B recurrent layout");
+    if (selected == "@auto") {
+        selected = llama_model_n_layer(model)==64 ? q38.id : q4.id;
+        active = llama_model_n_layer(model)==64 ? &q38 : &q4;
+    }
+    const int d = active->heads * 128 * 128;
+    require(llama_model_n_embd(model)==active->width && llama_model_n_layer(model)==active->layers,
+            "incompatible model and LPTune recurrent layout");
     auto r = recurrent(ctx);
-    for (int i=0;i<40;i++) {
+    for (int i=0;i<active->layers;i++) {
         auto s = r->s_l.at(i);
         if (i%4==3) { require(!s,"unexpected linear layer"); continue; }
         require(s && s->type==GGML_TYPE_F32 && s->ne[0]==d && ggml_nelements(s)==d &&
                 ggml_is_contiguous(s) && s->buffer && !ggml_backend_buffer_is_host(s->buffer),
-                "all 30 FP32 SSM layers must reside on CUDA; check available VRAM and -ngl");
+                "all FP32 SSM layers must reside on CUDA; check available VRAM and -ngl");
     }
-    fprintf(stderr,"LPTune-Qwen4-35b-Efficient verified %s 30/30 CUDA FP32 strength=%.8g per-response, one slot, prefill checkpoint isolation\n",sha,strength);
+    prepare("");
+    fprintf(stderr,"%s verified %s %d/%d CUDA FP32 strength=%.8g per-response, one slot, prefill checkpoint isolation\n",active->id,active->sha,active->layers*3/4,active->layers*3/4,strength);
 }
 void apply(llama_context * ctx,int seq) {
     llama_synchronize(ctx);
     auto *r = recurrent(ctx);
     require(prepared && seq==0 && r->used==1 && r->cells.at(0).tail==0 &&
             r->cells.at(0).has_seq_id(0) && r->cells.at(0).pos>=0,"wrong recurrent owner");
-    float * live[30];
+    float * live[48];
     int j=0;
-    for (int i=0;i<40;i++) if (i%4!=3) { live[j++]=(float*)r->s_l.at(i)->data; }
+    for (int i=0;i<active->layers;i++) if (i%4!=3) { live[j++]=(float*)r->s_l.at(i)->data; }
     const auto t0=std::chrono::steady_clock::now();
     edit(live, strength);
     const auto elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
-    fprintf(stderr,"LPTune-Qwen4-35b-Efficient applied slot=%d layers=%d edit_ms=%.4f\n",seq,j,elapsed);
+    fprintf(stderr,"%s applied slot=%d layers=%d edit_ms=%.4f\n",active->id,seq,j,elapsed);
 }
 }

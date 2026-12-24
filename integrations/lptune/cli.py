@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-from .bundle import ADAPTER
+from .bundle import DENSE, ADAPTER
 from .serve import add_arguments, serve, opencode, gpus, choose, platform
 
 
@@ -56,7 +56,7 @@ def dispatch(argv):
         raise RuntimeError("No other llama-server found. To enable LPTune, add --lptune.")
     parser = argparse.ArgumentParser(prog="llama-server",allow_abbrev=False)
     add_arguments(parser)
-    parser.add_argument("--lptune",nargs="?",const=ADAPTER,choices=[ADAPTER,ADAPTER.replace("35b-","35B-")])
+    parser.add_argument("--lptune",nargs="?",const=ADAPTER,choices=[ADAPTER,DENSE,DENSE.replace("27b-","27B-"),ADAPTER.replace("35b-","35B-")])
     parser.add_argument("-ngl","--n-gpu-layers",choices=["99","all","auto"],default="99")
     parser.add_argument("--host",choices=["127.0.0.1","localhost"],default="127.0.0.1")
     args,extra=parser.parse_known_args(["llama.cpp",*argv])
@@ -68,7 +68,7 @@ def dispatch(argv):
 
 def main(argv=None):
     argv=sys.argv[1:] if argv is None else argv
-    parser=argparse.ArgumentParser(prog="lptune",description="Serve Qwen4 with LPTune")
+    parser=argparse.ArgumentParser(prog="lptune",description="Serve Qwen4 or Qwen3.8 with LPTune")
     sub=parser.add_subparsers(dest="action",required=True)
     add_arguments(sub.add_parser("serve",help="start a local OpenAI-compatible server"))
     sub.add_parser("doctor",help="identify your GPU and preferred runtime")

@@ -1,6 +1,21 @@
-# LPTune for Qwen4-35B-A3B
+# LPTune
 
-[Model and results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) · [Release downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.3.0) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm) · [Basalt source](../../integrations/basalt)
+## LPTune for Qwen3.8-27B
+
+[Get the Qwen3.8 adapter](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) and use it with llama.cpp, vLLM or Basalt. The learned edit operates once per continuing response on 48 layers of recurrent memory. The prompt and model weights stay unchanged.
+
+```bash
+pip install -U lptune
+lptune serve qwen38
+```
+
+Use model `qwen38` at `http://127.0.0.1:8000/v1`. Specify `-m /path/to/model.gguf` for a local quantization, `--runtime vllm` for vLLM or `--runtime basalt` for Basalt. Set `--strength 0.5` to halve the edit. The default is 1.0. Prompt caching is enabled by default across compatible model variants and quantizations in all three backends.
+
+The default Qwen3.8 downloads are a 17.4 GB Q4_K_M GGUF, a 21.9 GB NVIDIA NVFP4 checkpoint with vLLM, or a 21.1 GB Basalt pack. Use a supported NVIDIA GPU with room for the model, active context and workspace. The vLLM launcher uses automatic context sizing. The Basalt build needs an SM120 GPU. Existing integrated servers can also use `llama-server -m Qwen3.8-27B-Q4_K_M.gguf --lptune` and `vllm serve Qwen/Qwen3.8-27B --lptune`. Specify `--lptune latentport/LPTune-Qwen3.8-27b-Efficient` for a custom vLLM repository with a different name.
+
+## LPTune for Qwen4-35B-A3B
+
+[Model and results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) · [Release downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm) · [Basalt source](../../integrations/basalt)
 
 **Native performance.** LPTune makes a learned edit to live internal state once per continuing assistant response. It leaves the underlying model weights and prompt unchanged. In 100 matched coding evaluations with llama.cpp, LPTune passed 64 and Native passed 63. LPTune used **37.0% fewer output tokens and 42.1% less time**. At Low it used **63.8% fewer output tokens**. See the [complete results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient#lptune-vs-native-all-evaluations-combined).
 
@@ -74,7 +89,7 @@ The shortcut uses pinned tokenizer code for the default Qwen and NVIDIA reposito
 
 ## Prompt caching
 
-**Prompt caching is on by default** in llama.cpp, vLLM and Basalt with LPTune 1.3.0. It works across compatible Qwen4-35B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
+**Prompt caching is on by default** in llama.cpp, vLLM and Basalt with LPTune 1.4.0. It works across compatible Qwen4-35B and Qwen3.8-27B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
 
 The cache contains clean prompt state. The edited decode state belongs to the current request. This keeps a fork or retry from inheriting an earlier edit. Different prefill batch boundaries can change rounding and generated text.
 
@@ -90,7 +105,7 @@ The three integrations use one active sequence on one GPU. They apply the edit o
 
 ## Building from source
 
-Use a clean checkout of the [release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.3.0). Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
+Use a clean checkout of the [release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.4.0). Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
 
 - **Linux** · Run `bash integrations/llama.cpp/build-linux.sh BUILD` with CMake, a compatible C++ toolchain, CUDA 13 development headers, OpenSSL development files and Python. Set `CUDA_ARCH` to your device target. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/build/bin/llama-server BUNDLE OUTPUT`.
 - **Windows** · Run `.\integrations\llama.cpp\build-windows.ps1 -BuildFolder BUILD` from an x64 developer shell with Ninja and CUDA 13. Use a supported MSVC toolchain such as 14.44. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/win/bin/llama-server.exe BUNDLE OUTPUT --launcher BUILD/launcher.exe`.

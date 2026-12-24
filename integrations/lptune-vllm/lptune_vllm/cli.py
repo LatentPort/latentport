@@ -5,12 +5,13 @@ import json
 import os
 from pathlib import Path
 import sys
+from .bundle import DENSE, DENSE_BASE, DENSE_REVISION, DENSE_NV, DENSE_NV_REVISION, DENSE_DIGEST, resolve_dense, dense_model
 from .bundle import ADAPTER, BASE, REVISION, DIGEST, resolve, validate_strength
 
 VERSIONS={"0.1.dev26393+gf247de72b"}
 WORKER=__package__+".worker.LPTuneWorker"
 NVFP4 = "nvidia/Qwen4-35B-A3B-NVFP4"
-REVISIONS = {BASE: REVISION, NVFP4: "00b1f612ea8c24739c2fc38d010d92ce54349e22"}
+REVISIONS = {DENSE_BASE: DENSE_REVISION, DENSE_NV: DENSE_NV_REVISION, BASE: REVISION, NVFP4: "00b1f612ea8c24739c2fc38d010d92ce54349e22"}
 
 
 def build_args(args, version):
@@ -20,7 +21,7 @@ def build_args(args, version):
             raise ValueError("--lptune-strength requires --lptune")
         return args
     if len(args)<2 or args[0]!="serve" or not args[1] or args[1].startswith("-"):
-        raise ValueError("Specify a Qwen4-35B model path or Hub repository")
+        raise ValueError("Specify a Qwen4-35B or Qwen3.8-27B model path or Hub repository")
     revision = REVISIONS.get(args[1]) if not Path(args[1]).exists() else None
     if version not in VERSIONS:
         raise ValueError(f"vLLM {version} is unsupported. Use the pinned Qwen4 LPTune image.")
@@ -52,7 +53,13 @@ def build_args(args, version):
     strength = validate_strength(opt.lptune_strength)
     bare = any(arg == "--lptune" and (i+1 == len(args) or args[i+1].startswith("-"))
                for i,arg in enumerate(args))
+    dense = (opt.lptune in (DENSE, DENSE.replace("27b-", "27B-")) or
+             (opt.lptune != ADAPTER and dense_model(opt.lptune)) or
+             (bare and dense_model(args[1])))
+    adapter = DENSE if dense else ADAPTER
+    reader = resolve_dense if dense else resolve
     if bare:
+        opt.lptune = adapter
         # Never implicitly trust a derivative's Python code.
         if (revision and opt.revision == opt.tokenizer_revision == revision
                 and not {"--code-revision","--no-trust-remote-code","--tokenizer"}.intersection(flags)):
@@ -62,21 +69,21 @@ def build_args(args, version):
         if __package__=="lptune._vllm" and not os.getenv("LPTUNE_LAUNCH_CONFIRMED"):
             from ..serve import confirm_model
             try:
-                resolve(ADAPTER,offline=True)
+                reader(adapter,offline=True)
                 need_adapter=False
             except FileNotFoundError:
                 need_adapter=True
             confirm_model(args[1],opt.revision,os.getenv("LPTUNE_YES")=="1",plugin=need_adapter)
     if "--mamba-ssm-cache-dtype" not in flags:
         rest.extend(["--mamba-ssm-cache-dtype","float32"])
-    directory=resolve(opt.lptune)
-    cfg["lptune"]={"path":str(directory),"sha256":DIGEST, "strength":strength}
+    directory=reader(opt.lptune)
+    cfg["lptune"]={"path":str(directory),"sha256":DENSE_DIGEST if dense else DIGEST, "strength":strength}
     rest+=["--worker-cls",WORKER,"--additional-config",json.dumps(cfg),"--max-num-seqs","1"]
     if opt.revision:
         rest+=["--revision",opt.revision]
     if opt.tokenizer_revision:
         rest+=["--tokenizer-revision",opt.tokenizer_revision]
-    if "--engram-config" not in flags:
+    if not dense and "--engram-config" not in flags:
         rest += ["--engram-config", '{"cpu_offload":false,"disk_offload":false}']
     if "--enable-prefix-caching" in flags and "--no-enable-prefix-caching" in flags:
         raise ValueError("Conflicting prefix cache options")
@@ -91,7 +98,7 @@ def build_args(args, version):
             rest.append(name)
     for flag in ("--tool-call-parser","--reasoning-parser"):
         if flag not in flags:
-            rest+=[flag,"qwen4"]
+            rest += [flag, ("qwen3_coder" if flag == "--tool-call-parser" else "qwen3") if dense else "qwen4"]
     return rest
 
 
@@ -108,7 +115,7 @@ def register():
         return
     args = sys.argv[1:]
     if "--help" in args or "-h" in args:
-        print(f"  --lptune [ID|DIR]     Load {ADAPTER}, one GPU and one sequence.\n  --lptune-strength N    Scale the edit (default 1.0, zero disables it).", flush=True)
+        print(f"  --lptune [ID|DIR]     Load matching LPTune adapter, one GPU and one sequence.\n  --lptune-strength N    Scale the edit (default 1.0, zero disables it).", flush=True)
     if not any(a.split("=", 1)[0].replace("_","-") in ("--lptune","--lptune-strength") for a in args):
         return
     try:
@@ -117,7 +124,7 @@ def register():
         raise SystemExit(f"LPTune startup failed. {exc}") from exc
     os.environ["VLLM_USE_RUST_FRONTEND"]="0"
     sys.argv[1:] = argv
-    print(f"Selected {ADAPTER}. Single sequence, eager execution, isolated decode state.",
+    print(f"Selected LPTune. Single sequence, eager execution, isolated decode state.",
           file=sys.stderr, flush=True)
 
 
@@ -125,8 +132,9 @@ def main():
     argv=sys.argv[1:]
     if argv==["doctor"]:
         v=md.version("vllm")
-        resolve(offline=True)
-        print(json.dumps(dict(vllm=v,compatible=v in VERSIONS,adapter=ADAPTER,sha256=DIGEST)))
+        dense = os.getenv("LPTUNE_PROFILE") == "qwen38"
+        (resolve_dense if dense else resolve)(offline=True)
+        print(json.dumps(dict(vllm=v,compatible=v in VERSIONS,adapter=DENSE if dense else ADAPTER,sha256=DENSE_DIGEST if dense else DIGEST)))
         raise SystemExit(int(v not in VERSIONS))
     if argv[:2]==["run","vllm"]:
         os.execv(sys.executable,[sys.executable,"-m","vllm.entrypoints.cli.main",*argv[2:]])

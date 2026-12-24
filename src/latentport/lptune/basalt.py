@@ -1,4 +1,4 @@
-"""Build or locate the LPTune-enabled Basalt binary and serve a Qwen4 pack."""
+"""Build or locate the LPTune-enabled Basalt binary and serve a compatible Qwen pack."""
 from __future__ import annotations
 
 import hashlib
@@ -18,27 +18,34 @@ PACK = assets.Asset(
     34384266513,
     "09bc931b1a7b8e2544fcc2b9d8c567f72e778fd4b4cbad0d7c21f7a74e3d07c0",
 )
+DENSE_PACK = assets.Asset(
+    "https://huggingface.co/jesdga/Qwen3.8-27B-Basalt/resolve/"
+    "531b0d26ccfb8d144b46d81a4f6ed295e75098b9/Qwen3.8-27B-QUASAR-NVFP4.basalt",
+    21149505930,
+    "5ec89e71b4bd461a5abf607825d3cd99e74d2476b8ba087fd690f09a067919ba",
+)
 PATCH = Path(__file__).with_name("basalt.patch")
 
 
-def select_pack(model):
+def select_pack(model, dense=False):
+    pack = DENSE_PACK if dense else PACK
     if model:
         path = Path(model).expanduser().absolute()
         if not path.is_file() or path.suffix.lower() != ".basalt":
-            raise ValueError("Specify a local Qwen4-35B-A3B .basalt pack with -m.")
+            raise ValueError("Specify a local compatible .basalt pack with -m.")
         return path, False
-    dest = assets.cache() / "models" / PACK.name
+    dest = assets.cache() / "models" / pack.name
     for root, depth in assets.model_roots():
         if not root.is_dir():
             continue
         for directory, children, files in os.walk(root):
             if len(Path(directory).relative_to(root).parts) >= depth:
                 children.clear()
-            for name in sorted(files, key=lambda n: (n != PACK.name, n)):
+            for name in sorted(files, key=lambda n: (n != pack.name, n)):
                 norm = name.lower().replace("_", "-")
-                if "qwen4-35b" in norm and norm.endswith(".basalt"):
+                if (bundle.dense_model(norm) if dense else "qwen4-35b" in norm) and norm.endswith(".basalt"):
                     path = Path(directory) / name
-                    if path == dest and path.stat().st_size != PACK.size:
+                    if path == dest and path.stat().st_size != pack.size:
                         continue
                     if path.is_file():
                         return path.absolute(), False
@@ -49,7 +56,7 @@ def _probe(exe, env):
     test = subprocess.run([str(exe), "--help"], capture_output=True,
                           timeout=30, env=env)
     help_text = test.stdout + test.stderr
-    return test.returncode == 0 and b"--lptune-file" in help_text and b"prompt caching, one edit" in help_text
+    return test.returncode == 0 and b"--lptune-file" in help_text and b"prompt caching, one edit" in help_text and b"Qwen3.8-27B" in help_text
 
 
 def _compiler_env(env):
@@ -97,7 +104,7 @@ def _build(root, env):
         call("git", "apply", "--ignore-space-change", str(PATCH.resolve()))
         (root / ".git/lptune-applied").write_text(REVISION, encoding="ascii")
     call("cmake", "-S", ".", "-B", "build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-         "-DBASALT_MODELS=qwen4exp", "-DBUILD_TESTING=OFF")
+         "-DBASALT_MODELS=qwen4exp;qwen35", "-DBUILD_TESTING=OFF")
     call("cmake", "--build", "build", "--target", "basalt", "python_env",
          "-j", str(min(8, os.cpu_count() or 2)))
 
@@ -137,20 +144,23 @@ def launch(args, env, run):
         subprocess.run([str(exe), "serve", "--help"], env=env, check=True, stdout=subprocess.DEVNULL)
         print("Basalt server and LPTune flags verified.")
         return 0
-    model, missing = select_pack(args.model)
-    print("Pack:", model, "(34.4 GB download)" if missing else "(local)", flush=True)
+    dense = getattr(args,"dense",False)
+    pack = DENSE_PACK if dense else PACK
+    reader = bundle.resolve_dense if dense else bundle.resolve
+    model, missing = select_pack(args.model, dense)
+    print("Pack:", model, f"({pack.size/1e9:.1f} GB download)" if missing else "(local)", flush=True)
     if args.dry_run:
         return 0
     flags = ["--lptune", "--lptune-strength", str(args.strength)]
     if args.strength:
         try:
-            directory = bundle.resolve(offline=True)
+            directory = reader(offline=True)
         except FileNotFoundError:
-            assets.confirm("LPTune adapter (63.4 MB).", args.yes)
-            directory = bundle.resolve()
+            assets.confirm("LPTune adapter.", args.yes)
+            directory = reader()
         flags += ["--lptune-file", str(directory / bundle.FILE)]
     if missing:
-        assets.confirm(f"Download {PACK.name} (34.4 GB) from Hugging Face.", args.yes)
-        assets.fetch(PACK, model)
-    return run(args, [str(exe), "serve", "--model", str(model), "--alias", "qwen4",
+        assets.confirm(f"Download {pack.name} ({pack.size/1e9:.1f} GB) from Hugging Face.", args.yes)
+        assets.fetch(pack, model)
+    return run(args, [str(exe), "serve", "--model", str(model), "--alias", "qwen38" if dense else "qwen4",
                       "--host", "127.0.0.1", "--port", str(args.port), *flags], env)

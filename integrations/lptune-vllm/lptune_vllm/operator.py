@@ -1,10 +1,11 @@
 """No edits during prefill. A preemption is unsupported until exact replay is implemented."""
 import re
-from .bundle import LAYERS, DIGEST, inspect_bundle, FILE, validate_strength
+from .bundle import DENSE_LAYERS, DENSE_DIGEST, LAYERS, DIGEST, inspect_bundle, FILE, validate_strength
 from pathlib import Path
 
 
-def state_views(context, groups):
+def state_views(context, groups, dense=False):
+    heads=48 if dense else 32
     by_name={name:i for i,grp in enumerate(groups) for name in grp.layer_names}
     views={}
     for name, module in context.items():
@@ -14,15 +15,15 @@ def state_views(context, groups):
         if layer in views or module.__class__.__name__!="QwenGatedDeltaNetAttention":
             raise RuntimeError("Ambiguous GDN layer layout")
         if module.gqa_interleaved_layout or len(module.kv_cache)!=2:
-            raise RuntimeError("Incompatible Qwen4 cache layout")
+            raise RuntimeError("Incompatible recurrent cache layout")
         s=module.kv_cache[1]
-        if (s.ndim!=4 or tuple(s.shape[1:])!=(32,128,128) or
+        if (s.ndim!=4 or tuple(s.shape[1:])!=(heads,128,128) or
             str(s.dtype)!="torch.float32" or tuple(s.stride()[1:])!=(16384,128,1)):
-            raise RuntimeError("Expected FP32 temporal cache [block, 32, V, K]")
+            raise RuntimeError("Expected FP32 temporal cache [block, heads, V, K]")
         views[layer]=(by_name[name],s)
-    if tuple(sorted(views))!=LAYERS:
-        raise RuntimeError("Incompatible Qwen4 recurrent layers")
-    return [views[k] for k in LAYERS]
+    if tuple(sorted(views))!= (DENSE_LAYERS if dense else LAYERS):
+        raise RuntimeError("Incompatible recurrent layers")
+    return [views[k] for k in (DENSE_LAYERS if dense else LAYERS)]
 
 
 def first_decode(batch, states, edited):
@@ -47,8 +48,9 @@ class Operator:
         import torch
         self.strength = validate_strength(cfg.get("strength", 1.0))
         path=Path(cfg["path"])
-        if cfg["sha256"]!=DIGEST:raise RuntimeError("Mismatched LPTune worker digest")
-        inspect_bundle(path)
+        self.dense=cfg["sha256"]==DENSE_DIGEST
+        if not self.dense and cfg["sha256"]!=DIGEST:raise RuntimeError("Mismatched LPTune worker digest")
+        inspect_bundle(path, dense=self.dense)
         tensors=load_file(str(path/FILE),device="cpu")
         self.b=tensors["B"].transpose(-1,-2).contiguous().to(device)
         self.g=tensors["G"].squeeze(-1).contiguous().to(device)

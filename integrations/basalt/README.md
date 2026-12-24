@@ -2,7 +2,11 @@
 
 LPTune runs Qwen4-35B-A3B through [Basalt](https://github.com/jesdga95/basalt/tree/3cd814327c4cde57ce00bd5ddaaeeae29335cd0c) on a single NVIDIA SM120 GPU. It uses the [published adapter](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient). Model weights stay unchanged.
 
-## Start a local server
+## Qwen3.8-27B
+
+Run `lptune serve qwen38 --runtime basalt` for the [Qwen3.8-27B adapter](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient). This selects the 21.1 GB dense Basalt pack and edits 48 recurrent layers once per continuing response. Use `qwen38` as the model alias. Clean prompt checkpoints are on by default. A custom pack can be passed with `-m`.
+
+## Qwen4-35B server
 
 Install or update LPTune with Python 3.11 or later, then start the server.
 
@@ -21,14 +25,14 @@ The source build needs Windows or Linux x64, Git, CMake, Ninja, a CUDA 13 toolki
 
 ## Existing Basalt installations
 
-Point `LPTUNE_BASALT_BIN` to a patched binary to skip compilation. To build your own, apply [basalt.patch](../../src/latentport/lptune/basalt.patch) to the commit linked above, then build the `basalt` and `python_env` CMake targets with `-DBASALT_MODELS=qwen4exp`. The patch includes portions of Basalt under its [MIT license](../../src/latentport/lptune/basalt.LICENSE).
+Point `LPTUNE_BASALT_BIN` to a patched binary to skip compilation. To build your own, apply [basalt.patch](../../src/latentport/lptune/basalt.patch) to the commit linked above, then build the `basalt` and `python_env` CMake targets with `"-DBASALT_MODELS=qwen4exp;qwen35"`. The patch includes portions of Basalt under its [MIT license](../../src/latentport/lptune/basalt.LICENSE).
 
 ```bash
 basalt serve --model /path/to/model.basalt --alias qwen4 --host 127.0.0.1 --port 8000 \
   --lptune --lptune-file /path/to/lptune.safetensors --lptune-strength 1
 ```
 
-With `--lptune` alone the direct CLI expects `lptune.safetensors` beside the model pack. Use Basalt's own server options for additional controls such as `--max-running 2` or a larger context. The integration checks the adapter digest, model geometry and GPU count. This integration targets text and tool requests in serve mode.
+With `--lptune` alone the direct CLI expects `lptune.safetensors` beside the model pack. Use Basalt's own server options for additional controls such as a larger context. The integration checks the adapter digest, model geometry and GPU count. This integration targets text and tool requests in serve mode.
 
 ## Where the edit runs
 

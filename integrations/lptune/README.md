@@ -1,5 +1,18 @@
 # LPTune
 
+## LPTune for Qwen3.8-27B
+
+[Get the Qwen3.8 adapter](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) and use it with llama.cpp, vLLM or Basalt. The learned edit operates once per continuing response on 48 layers of recurrent memory. The prompt and model weights stay unchanged.
+
+```bash
+pip install -U lptune
+lptune serve qwen38
+```
+
+Use model `qwen38` at `http://127.0.0.1:8000/v1`. Specify `-m /path/to/model.gguf` for a local quantization, `--runtime vllm` for vLLM or `--runtime basalt` for Basalt. Set `--strength 0.5` to halve the edit. The default is 1.0. Prompt caching is enabled by default across compatible model variants and quantizations in all three backends.
+
+## LPTune for Qwen4-35B
+
 **Native performance.** Run [LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) with a learned edit to live internal state. Qwen4’s weights remain unchanged.
 
 ## Quick start
@@ -21,7 +34,7 @@ LPTune detects your GPU, finds compatible local model files and asks before down
 
 [llama.cpp, vLLM and Basalt setup and troubleshooting](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md)
 
-**Prompt caching is on by default** in llama.cpp, vLLM and Basalt with LPTune 1.3.0. It works across compatible Qwen4-35B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
+**Prompt caching is on by default** in llama.cpp, vLLM and Basalt since LPTune 1.3.0. It works across compatible Qwen4-35B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
 
 The first launch downloads the adapter configuration and weights from Hugging Face when needed. All three backends reuse the same verified adapter cache. Existing self-contained installations keep working offline.
 

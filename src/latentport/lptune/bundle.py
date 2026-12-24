@@ -8,6 +8,14 @@ import struct
 import tempfile
 from urllib.request import urlopen
 
+DENSE = "latentport/LPTune-Qwen3.8-27b-Efficient"
+DENSE_BASE = "Qwen/Qwen3.8-27B"
+DENSE_REVISION = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
+DENSE_NV = "nvidia/Qwen3.8-27B-NVFP4"
+DENSE_NV_REVISION = "482ca0f3832238542f8f5295dde86b5f22711d80"
+DENSE_DIGEST = "2f7da371c4c2ed3d7c440b36f830f39e708ab0a90a58930f6c43777384adb195"
+DENSE_LAYERS = tuple(i for i in range(64) if i % 4 != 3)
+DENSE_SHAPES = {"B": [48, 48, 128, 128], "G": [48, 48, 128, 1]}
 ADAPTER = "latentport/LPTune-Qwen4-35b-Efficient"
 BASE = "Qwen/Qwen4-35B-A3B"
 REVISION = "c93e56b88723044caa5fb44d752795e41f7a0cc8"
@@ -52,7 +60,25 @@ def header():
     return struct.pack("<Q", len(body)) + body
 
 
-def spec():
+def dense_model(name):
+    import re
+    base = Path(name).expanduser()
+    if base.is_dir() and (base/"config.json").is_file():
+        try:
+            doc = json.loads((base/"config.json").read_bytes())
+            conf = doc.get("text_config", doc)
+            return (conf.get("hidden_size"),conf.get("num_hidden_layers")) == (5120,64)
+        except (OSError, ValueError, AttributeError):
+            pass
+    return bool(re.search(r"qwen[-_. ]?3[._-]?8[-_. ]?27b", str(name), re.I))
+
+
+def spec(dense=False):
+    if dense:
+        return dict(spec(), adapter=DENSE, base=DENSE_BASE, revision=DENSE_REVISION,
+                    source="64769470af792db0e9b03bd0b97c6682b3927d3150017656b767dd578bf06eb6",
+                    layers=list(DENSE_LAYERS), shape=DENSE_SHAPES, bytes=152174880,
+                    sha256=DENSE_DIGEST)
     return dict(schema=1, operator="latentport.lptune.v1", adapter=ADAPTER, source=SOURCE,
                 base=BASE, revision=REVISION, layers=list(LAYERS), shape=SHAPES,
                 axes=["layer", "v_head_grouped", "key", "value"], dtype="F32",
@@ -61,45 +87,56 @@ def spec():
                 filename=FILE, bytes=WEIGHTS+len(header()), sha256=DIGEST)
 
 
-def manifest():
-    return (json.dumps(spec(), indent=2, sort_keys=True) + "\n").encode()
+def manifest(dense=False):
+    return (json.dumps(spec(dense), indent=2, sort_keys=True) + "\n").encode()
 
 
-def inspect_bundle(path):
+def inspect_bundle(path, *, dense=False):
     path = Path(path)
     meta = path / "lptune.json"
     if not meta.exists():
         meta = path / "config.json"
-    if meta.stat().st_size != len(manifest()) or meta.read_bytes() != manifest():
+    if meta.stat().st_size != len(manifest(dense)) or meta.read_bytes() != manifest(dense):
         raise ValueError("Incorrect LPTune manifest or incompatible runtime")
     file = path / FILE
-    if file.stat().st_size != spec()["bytes"] or sha256(file) != DIGEST:
+    if file.stat().st_size != spec(dense)["bytes"] or sha256(file) != spec(dense)["sha256"]:
         raise ValueError("Invalid LPTune tensor size or SHA-256")
-    return spec()
+    return spec(dense)
 
 
 def resolve(identifier=ADAPTER, *, offline=False):
-    if str(identifier) not in (ADAPTER, ADAPTER.replace("35b-", "35B-")):
+    dense = str(identifier) in (DENSE,DENSE.replace("27b-", "27B-"))
+    return _resolve(identifier, offline, dense)
+
+
+def resolve_dense(identifier=DENSE, *, offline=False):
+    return _resolve(identifier, offline, True)
+
+
+def _resolve(identifier, offline, dense):
+    adapter = DENSE if dense else ADAPTER
+    digest = DENSE_DIGEST if dense else DIGEST
+    if str(identifier) not in (adapter, adapter.replace("35b-", "35B-").replace("27b-", "27B-")):
         folder = Path(identifier).expanduser().resolve(strict=True)
-        inspect_bundle(folder)
+        inspect_bundle(folder, dense=dense)
         return folder
     # The self-contained vLLM wheel ships these files alongside its reader.
     # A damaged embedded adapter must never silently fall back to a download.
     embedded = Path(__file__).with_name("adapter")
-    if embedded.is_dir():
-        inspect_bundle(embedded)
+    if embedded.is_dir() and (not dense or (embedded/FILE).stat().st_size == spec(True)["bytes"]):
+        inspect_bundle(embedded, dense=dense)
         return embedded.resolve()
     home = Path(os.getenv("LATENTPORT_HOME") or Path.home()/".cache"/"latentport")
-    dest = home / "lptune" / DIGEST
+    dest = home / "lptune" / digest
     try:
-        inspect_bundle(dest)
+        inspect_bundle(dest, dense=dense)
         return dest.resolve()
     except (FileNotFoundError, ValueError):
         pass
     hub = Path(os.getenv("HF_HUB_CACHE") or Path(os.getenv("HF_HOME") or Path.home()/".cache/huggingface")/"hub")
-    for directory in (hub / ("models--" + ADAPTER.replace("/", "--")) / "snapshots").glob("*"):
+    for directory in (hub / ("models--" + adapter.replace("/", "--")) / "snapshots").glob("*"):
         try:
-            inspect_bundle(directory)
+            inspect_bundle(directory, dense=dense)
             return directory.resolve()
         except (OSError, ValueError):
             continue
@@ -108,11 +145,11 @@ def resolve(identifier=ADAPTER, *, offline=False):
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest) as staging:
         staging = Path(staging)
-        for name, size in (("lptune.json", len(manifest())), (FILE, spec()["bytes"])):
+        for name, size in (("lptune.json", len(manifest(dense))), (FILE, spec(dense)["bytes"])):
             # Fetch the canonical Hub config, retaining the local name expected
             # by previously released native readers. Verify it before weights.
             remote = "config.json" if name == "lptune.json" else name
-            url = f"https://huggingface.co/{ADAPTER}/resolve/main/{remote}"
+            url = f"https://huggingface.co/{adapter}/resolve/main/{remote}"
             with urlopen(url, timeout=60) as response, (staging / name).open("wb") as output:
                 if not response.url.startswith("https://"):
                     raise ValueError("Expected HTTPS")
@@ -125,12 +162,12 @@ def resolve(identifier=ADAPTER, *, offline=False):
                     left -= len(chunk)
                 if response.read(1):
                     raise ValueError("Oversized download")
-            if name == "lptune.json" and (staging / name).read_bytes() != manifest():
+            if name == "lptune.json" and (staging / name).read_bytes() != manifest(dense):
                 raise ValueError("Unrecognized LPTune metadata")
-        inspect_bundle(staging)
+        inspect_bundle(staging, dense=dense)
         for name in (FILE, "lptune.json"):
             os.replace(staging/name, dest/name)
-    inspect_bundle(dest)
+    inspect_bundle(dest, dense=dense)
     return dest.resolve()
 
 

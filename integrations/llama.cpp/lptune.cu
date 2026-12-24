@@ -5,11 +5,11 @@
 
 namespace lptune {
 namespace {
-constexpr int heads = 32, dim = 128, count = 30;
-constexpr int layer = heads * dim * dim;
+constexpr int dim = 128;
+int heads = 0, count = 0;
 float * weights = nullptr;
 int gpu = -1;
-struct live_state { float * layers[count]; };
+struct live_state { float * layers[48]; };
 
 void cuda_check(cudaError_t code) {
     if (code != cudaSuccess) {
@@ -19,6 +19,7 @@ void cuda_check(cudaError_t code) {
 
 // Consecutive threads read consecutive keys. Each thread reduces all values for one key.
 __global__ void apply_lptune(live_state states, const float * b, const float * g, float scale) {
+    const int heads = gridDim.x, layer = heads * dim * dim;
     int l = blockIdx.y, h = blockIdx.x, k = threadIdx.x;
     int off = h * dim * dim + k;
     float * s = states.layers[l] + off;
@@ -40,7 +41,13 @@ __global__ void apply_lptune(live_state states, const float * b, const float * g
 }
 
 void upload(const std::vector<float> & packed) {
-    if (packed.size() != count * (layer + heads * dim)) {
+    if (weights) throw std::runtime_error("LPTune is already loaded");
+    if (packed.size() == 48 * 48 * dim * (dim + 1)) {
+        heads = count = 48;
+    } else if (packed.size() == 30 * 32 * dim * (dim + 1)) {
+        heads = 32;
+        count = 30;
+    } else {
         throw std::runtime_error("LPTune tensor count mismatch");
     }
     cuda_check(cudaGetDevice(&gpu));
@@ -64,7 +71,7 @@ void edit(float ** states, float strength) {
         }
         s.layers[i] = states[i];
     }
-    apply_lptune<<<dim3(heads, count), dim>>>(s, weights, weights + layer * count, 0.07f * strength);
+    apply_lptune<<<dim3(heads, count), dim>>>(s, weights, weights + heads * dim * dim * count, 0.07f * strength);
     cuda_check(cudaGetLastError());
     cuda_check(cudaStreamSynchronize(nullptr));
 }

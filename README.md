@@ -17,6 +17,17 @@ combine contexts, or branch and save state for later use.
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
 [![PyPI](https://img.shields.io/pypi/v/latentport)](https://pypi.org/project/latentport/)
 
+## LPTune for Qwen3.8-27B
+
+[Get the Qwen3.8 adapter](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) and use it with llama.cpp, vLLM or Basalt. The learned edit operates once per continuing response on 48 layers of recurrent memory. The prompt and model weights stay unchanged.
+
+```bash
+pip install -U lptune
+lptune serve qwen38
+```
+
+Use model `qwen38` at `http://127.0.0.1:8000/v1`. Specify `-m /path/to/model.gguf` for a local quantization, `--runtime vllm` for vLLM or `--runtime basalt` for Basalt. Set `--strength 0.5` to halve the edit. The default is 1.0. Prompt caching is enabled by default across compatible model variants and quantizations in all three backends.
+
 ## LPTune for Qwen4
 
 **Native performance.** [LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient)
@@ -33,7 +44,7 @@ For Basalt on a Blackwell SM120 GPU, run `lptune serve basalt`. [Basalt setup](i
 
 LPTune enables prompt caching by default in llama.cpp, vLLM and Basalt across compatible Qwen4-35B models and quantizations.
 
-[Install for llama.cpp, vLLM or Basalt](docs/lptune/README.md) · [Get the release](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.3.0)
+[Install for llama.cpp, vLLM or Basalt](docs/lptune/README.md) · [Get the release](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0)
 
 ## Get started
 

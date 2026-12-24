@@ -26,7 +26,8 @@ def test_release_identity():
     assert f'"{ADAPTER}"' in server
     assert f'"{DIGEST}"' in server
     assert f'"{hashlib.sha256(manifest()).hexdigest()}"' in server
-    assert f'verify(p/"lptune.json",{len(manifest())},meta)' in server
+    assert f'{len(manifest())}, {release["bytes"]}, 2048, 40, 32' in server
+    assert 'verify(p/"lptune.json",active->manifest_bytes,active->meta)' in server
     assert f'input.seekg({len(header())})' in server
     assert DIGEST in (integrations / "lptune-vllm" / "Dockerfile").read_text(encoding="utf-8")
 

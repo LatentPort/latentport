@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from .bundle import DIGEST, FILE, inspect_bundle, resolve, sha256
+from .bundle import resolve_dense, DIGEST, FILE, inspect_bundle, resolve, sha256
 
 REV = "06c1bf24df22f0045948928730f4ac8169a81f30"
 GGUF = "ggml-org/Qwen4-35B-A3B-GGUF"
@@ -50,7 +50,11 @@ COMPACT = tuple(
         (4393913760, "92caba995e51efe9f9ccca4752f14d4cf753d893e7ed57d5d171483f66a86f8f"),
     ), 1)
 )
-DOWNLOADS = {items[0].name: items for items in (SHARDS,COMPACT)}
+DENSE_REV = "87410e7b9a5c21e6ca70c0c9cc5237de909fe621"
+DENSE_SHARDS = (Asset(
+    f"https://huggingface.co/bartowski/Qwen3.8-27B-GGUF/resolve/{DENSE_REV}/Qwen3.8-27B-Q4_K_M.gguf",
+    17442399968, "880a52af8317974f7b4b064a6bc29ff49e188b91aa218e08eea3078b6b1cc673"),)
+DOWNLOADS = {items[0].name: items for items in (SHARDS,COMPACT,DENSE_SHARDS)}
 BUNDLED_SERVERS = {
     "Windows": Asset(RELEASE + "LPTune-Qwen4-35b-Efficient-llama-windows-sm120.zip",
                      123889644, "6275ba40d727f83e4bdd86e529dae379e8ab9e834009196a040c777f951da495"),
@@ -58,15 +62,15 @@ BUNDLED_SERVERS = {
                    123132336, "4f2ff9ca62ad9b773ff7e667284d3e4f8ffbae0f0568157db6396c060455e03c"),
 }
 BUNDLED_PLUGIN = Asset(RELEASE + "lptune_vllm-1.1.0-py3-none-any.whl", 58910474, "2cdc07e74151274b98c4115a784fe691442acc5305cbbb2ebc1c5c86633185b1")
-RUNTIME = "https://github.com/LatentPort/latentport/releases/download/lptune-v1.3.0/"
+RUNTIME = "https://github.com/LatentPort/latentport/releases/download/lptune-v1.4.0/"
 SERVERS = {
     "Windows": Asset(RUNTIME + "lptune-runtime-windows-sm120.zip",
-                     61836385, "ff2c497cd9e8219032ad677282093145c9b194541c9c28f2422a632f38467d06"),
+                     61838997, "be5d7e650200f905f561da70d1a4576c875298af2cfd98caa2041ed55b4a1ac1"),
     "Linux": Asset(RUNTIME + "lptune-runtime-linux-sm89.tar.gz",
-                   66962712, "955f6b36094fd3e8619a83f9abd5802c5f0d5782b2ef7c53579b0d9386a8944a"),
+                   66967654, "f2b46c6f9280a10eb06451ee7eb3815d19f234686b640f8cd99e2db2c7c224f7"),
 }
-PLUGIN = Asset(RUNTIME + "lptune_vllm-1.3.0-py3-none-any.whl", 16384,
-               "c738770572d021629ad4ded62309c141bcdd767d55ab5e00445662133797b917")
+PLUGIN = Asset(RUNTIME + "lptune_vllm-1.4.0-py3-none-any.whl", 17361,
+               "b37583db6bd25cfaceebe1fad75a7c1ac4eb2c441aab2c0f7e75deb133a3fe1d")
 LIBS = {
     "Linux": (
         Asset(NVIDIA + "cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-13.0.48-archive.tar.xz",
@@ -176,33 +180,34 @@ def prepare(assets, yes, extra=""):
             fetch(asset, artifact(asset))
 
 
-def prepare_runtime(runtime, previous, yes, extra="", libs=()):
+def prepare_runtime(runtime, previous, yes, extra="", libs=(), *, dense=False):
     """Keep verified all-in-one installations usable, including offline."""
-    if (os.getenv("HF_HUB_OFFLINE", "").upper() in ("1", "ON", "TRUE", "YES")
+    reader = resolve_dense if dense else resolve
+    if (not dense and os.getenv("HF_HUB_OFFLINE", "").upper() in ("1", "ON", "TRUE", "YES")
             and not valid(artifact(runtime), runtime) and valid(artifact(previous), previous)):
         print("Offline legacy runtime selected. Update online to enable prompt caching.")
         prepare([previous, *libs], yes, extra)
         return previous, None
     try:
-        adapter = resolve(offline=True)
+        adapter = reader(offline=True)
     except FileNotFoundError:
         adapter = None
-        extra = "\n  ".join(x for x in (extra, "LPTune adapter from Hugging Face (63.4 MB)") if x)
+        extra = "\n  ".join(x for x in (extra, "LPTune adapter from Hugging Face (152.2 MB)" if dense else "LPTune adapter from Hugging Face (63.4 MB)") if x)
     prepare([runtime, *libs], yes, extra)
-    return runtime, adapter if adapter is not None else resolve()
+    return runtime, adapter if adapter is not None else reader()
 
 
-def stage_adapter(source, target):
+def stage_adapter(source, target, *, dense=False):
     """Stage only verified adapter files inside the runtime's private directory."""
     if source is None:
-        inspect_bundle(target)
+        inspect_bundle(target, dense=dense)
         return
-    inspect_bundle(source)
+    inspect_bundle(source, dense=dense)
     target.mkdir(parents=True, exist_ok=False)
     meta = source / "lptune.json"
     shutil.copyfile(meta if meta.exists() else source / "config.json", target / "lptune.json")
     shutil.copyfile(source / FILE, target / FILE)
-    inspect_bundle(target)
+    inspect_bundle(target, dense=dense)
 
 
 def gguf_header(path):
@@ -278,7 +283,7 @@ def candidates(root, depth):
                 yield current/name
 
 
-def discover(model=None, available=None):
+def discover(model=None, available=None, *, dense=False):
     # Metadata helps find a model automatically. An explicit file goes straight to the engine.
     if model:
         path = Path(model).expanduser().absolute()
@@ -299,14 +304,14 @@ def discover(model=None, available=None):
                     continue
                 seen.add(first)
                 if not all(p.is_file() for p in files):
-                    if first.name in DOWNLOADS:
+                    if first.name in DOWNLOADS and (DOWNLOADS[first.name] == DENSE_SHARDS) == dense:
                         partial.append(first)
                     continue
                 h = gguf_header(first)
                 arch = h.get("general.architecture","")
-                if not (isinstance(arch,str) and arch.startswith("qwen4")
-                        and h.get(arch+".embedding_length")==2048
-                        and h.get(arch+".block_count",0)-h.get(arch+".nextn_predict_layers",0) in (40,41)):
+                if not (isinstance(arch,str) and arch.startswith("qwen35" if dense else "qwen4")
+                        and h.get(arch+".embedding_length")== (5120 if dense else 2048)
+                        and h.get(arch+".block_count",0)-h.get(arch+".nextn_predict_layers",0) in ((64,65) if dense else (40,41))):
                     continue
                 size = sum(p.stat().st_size for p in files)
                 complete.append((size,first))
@@ -319,14 +324,16 @@ def discover(model=None, available=None):
     if partial:
         return partial[0]
     if model:
-        raise ValueError("No complete Qwen4-35B model found. Use -m with your GGUF file directly.")
+        raise ValueError("No complete compatible Qwen model found. Use -m with your GGUF file directly.")
+    if dense:
+        return cache()/"models"/DENSE_REV/DENSE_SHARDS[0].name
     default = COMPACT if available and available < sum(a.size for a in SHARDS)+2*2**30 else SHARDS
     return cache()/"models"/REV/default[0].name
 
 
 def model_plan(first):
     files = model_files(first)
-    target = cache()/"models"/REV
+    target = cache()/"models"/(DENSE_REV if first.name==DENSE_SHARDS[0].name else REV)
     if all(p.is_file() for p in files) and (first.parent != target or first.name not in DOWNLOADS):
         return first, [], []
     shards = DOWNLOADS.get(first.name)

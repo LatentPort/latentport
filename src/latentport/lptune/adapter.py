@@ -1,4 +1,4 @@
-"""One LPTune operator for all native Qwen4 reasoning modes.
+"""One LPTune operator for all native reasoning modes.
 
 The caller owns the model and cache. Nothing in this module renders chat messages,
 selects a reasoning effort or keeps a conversation in the adapter.
@@ -6,13 +6,13 @@ selects a reasoning effort or keeps a conversation in the adapter.
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from .bundle import ADAPTER, FILE, LAYERS, SHAPES, resolve, spec, validate_strength
+from .bundle import ADAPTER, FILE, LAYERS, DENSE_LAYERS, resolve, spec, validate_strength
 
-_LAYER = {number: index for index, number in enumerate(LAYERS)}
+
 
 
 class LPTune:
-    """Verified FP32 LPTune adapter for a single Qwen4 sequence at a time."""
+    """Verified FP32 LPTune adapter for a single sequence at a time."""
 
     def __init__(self, identifier=ADAPTER, *, device="cpu", offline=False, strength=1.0):
         from safetensors.torch import load_file
@@ -22,6 +22,8 @@ class LPTune:
         weights = load_file(str(Path(path) / FILE), device=str(device))
         self._bias = weights["B"]
         self._gain = weights["G"]
+        layers = DENSE_LAYERS if self._bias.shape[0] == 48 else LAYERS
+        self._index = {number: index for index, number in enumerate(layers)}
         self._scale = spec()["scale"]
         self._epsilon = spec()["epsilon"]
 
@@ -29,9 +31,9 @@ class LPTune:
         import torch
 
         if (not isinstance(original, torch.Tensor) or
-                tuple(original.shape) != (1, *SHAPES["B"][1:]) or
+                tuple(original.shape) != (1, *self._bias.shape[1:]) or
                 not original.is_floating_point()):
-            raise ValueError("LPTune requires populated Qwen4 state [1, 32, 128, 128]")
+            raise ValueError("LPTune requires populated state matching the adapter")
         if original.device != self._bias.device:
             raise ValueError("Load LPTune on the recurrent cache device")
         if not self.strength:
@@ -58,9 +60,9 @@ class LPTune:
 
         def read(layer_idx, state_idx=0):
             original = native(layer_idx, state_idx=state_idx)
-            if state_idx != 0 or layer_idx not in _LAYER or layer_idx in used:
+            if state_idx != 0 or layer_idx not in self._index or layer_idx in used:
                 return original
-            value = self._edit(_LAYER[layer_idx], original)
+            value = self._edit(self._index[layer_idx], original)
             used.add(layer_idx)
             return value
 
@@ -69,8 +71,8 @@ class LPTune:
         cache.get_recurrent_state = read
         try:
             yield
-            if len(used) != len(LAYERS):
-                raise RuntimeError(f"Incomplete LPTune continuation, missing layers {sorted(set(LAYERS) - used)}")
+            if len(used) != len(self._index):
+                raise RuntimeError(f"Incomplete LPTune continuation, missing layers {sorted(set(self._index) - used)}")
         finally:
             if local:
                 cache.get_recurrent_state = native

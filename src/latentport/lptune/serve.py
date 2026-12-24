@@ -1,4 +1,4 @@
-"""Two-command, user-local Qwen4 serving. No torch or CUDA imports at install time."""
+"""Two-command, user-local Qwen serving. No torch or CUDA imports at install time."""
 import argparse
 import csv
 import importlib.metadata
@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 from . import _assets as assets
+from . import bundle
 from .bundle import ADAPTER, BASE, REVISION, validate_strength
 
 VLLM = "0.1.dev26393+gf247de72b"
@@ -86,7 +87,7 @@ def confirm_model(repo, revision, yes=False, *, docker=False, plugin=False):
     except (OSError, ValueError, KeyError, TypeError):
         complete = False
     if not local and not complete:
-        pending.append(f"{repo} from Hugging Face" + (" (~47 GB)" if repo == NV_MODEL else ""))
+        pending.append(f"{repo} from Hugging Face" + (" (~47 GB)" if repo == NV_MODEL else " (~22 GB)" if repo == bundle.DENSE_NV else ""))
     if docker:
         pending.append("pinned vLLM Docker image")
     if plugin:
@@ -95,7 +96,7 @@ def confirm_model(repo, revision, yes=False, *, docker=False, plugin=False):
         assets.confirm("Missing files: "+", ".join(pending)+".", yes)
 
 
-def opencode(port, location=None):
+def opencode(port, location=None, *, name="qwen4"):
     """Add a provider only when requested. Never replace an existing provider or default model."""
     root = Path(os.getenv("XDG_CONFIG_HOME") or Path.home()/".config")/"opencode"
     file = Path(location) if location else root/"opencode.json"
@@ -122,11 +123,11 @@ def opencode(port, location=None):
         raise ValueError(f"Unexpected OpenCode configuration at {file}. Left it unchanged.")
     provider = {"npm":"@ai-sdk/openai-compatible", "name":"LPTune",
                 "options":{"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey":"local"},
-                "models":{"qwen4":{"name":"Qwen4 with LPTune"}}}
+                "models":{name:{"name":("Qwen3.8-27B" if name=="qwen38" else "Qwen4")+" with LPTune"}}}
     if modern:
         provider = {"package":"@opencode/ai/providers/openai-compatible",
                     "settings":{"baseURL":f"http://127.0.0.1:{port}/v1","apiKey":"local"},
-                    "models":{"qwen4":{"modelID":"qwen4"}}}
+                    "models":{name:{"modelID":name}}}
     providers = config[key]
     if "lptune" in providers:
         if providers["lptune"] != provider:
@@ -147,20 +148,22 @@ def opencode(port, location=None):
             elif file.exists():
                 raise RuntimeError("OpenCode settings changed during setup. Retry.")
             staged.replace(file)
-    print("OpenCode provider ready. Select lptune/qwen4 with /models.", flush=True)
+    print(f"OpenCode provider ready. Select lptune/{name} with /models.", flush=True)
 
 
 def run(args, command, env):
+    alias = "qwen38" if getattr(args,"dense",False) else "qwen4"
     if args.opencode:
-        opencode(args.port)
-    print(f"Starting Qwen4 at http://127.0.0.1:{args.port}/v1  |  model qwen4  |  strength {args.strength:g}",flush=True)
+        opencode(args.port, name=alias)
+    print(f"Starting LPTune at http://127.0.0.1:{args.port}/v1  |  model {alias}  |  strength {args.strength:g}",flush=True)
     return subprocess.call(command, env=env)
 
 
 def cpp(args, gpu, system, env):
+    dense = getattr(args,"dense",False)
     server = assets.SERVERS[system]
     libs = cuda_assets(system)
-    plan = None if args.check else assets.model_plan(assets.discover(args.model,gpu["free"]*2**20))
+    plan = None if args.check else assets.model_plan(assets.discover(args.model,gpu["free"]*2**20, dense=dense))
     missing = plan[1] if plan else []
     needed = sum(a.size for a in missing)
     model = f"{plan[0].name} and associated files, {needed/1e9:.2f} GB" if missing else ""
@@ -171,12 +174,12 @@ def cpp(args, gpu, system, env):
         return 0
     if plan and missing and gpu["free"]*2**20 < assets.model_bytes(plan):
         raise RuntimeError(f"The model files require {assets.model_bytes(plan)/1e9:.1f} GB plus context and workspace. "
-                           "Use -m with a smaller Qwen4-35B quant or free GPU memory. Run with --check to test the runtime alone.")
-    server, adapter = assets.prepare_runtime(server, assets.BUNDLED_SERVERS[system], args.yes, model, libs)
+                           "Use -m with a smaller compatible quant or free GPU memory. Run with --check to test the runtime alone.")
+    server, adapter = assets.prepare_runtime(server, assets.BUNDLED_SERVERS[system], args.yes, model, libs, dense=dense)
     with tempfile.TemporaryDirectory(dir=assets.cache(),prefix="llama-") as folder:
         root = Path(folder)
         assets.unpack(server,root)
-        assets.stage_adapter(adapter, root/"cache"/"lptune"/assets.DIGEST)
+        assets.stage_adapter(adapter, root/"cache"/"lptune"/(bundle.DENSE_DIGEST if dense else assets.DIGEST), dense=dense)
         for lib in libs:
             assets.unpack(lib,root/"cuda",libraries=True)
         if libs:
@@ -184,7 +187,7 @@ def cpp(args, gpu, system, env):
             env[key] = os.pathsep.join(filter(None,(str(root/"cuda"),env.get(key))))
         env["LATENTPORT_HOME"] = str(root/"cache")
         exe = root/("llama-server.exe" if system=="Windows" else "llama-server")
-        command = [str(exe),"--lptune",ADAPTER,"--lptune-strength",str(args.strength)]
+        command = [str(exe),"--lptune",bundle.DENSE if dense else ADAPTER,"--lptune-strength",str(args.strength)]
         test = subprocess.run(command+["--help"], env=env, capture_output=True, timeout=60)
         if test.returncode or b"--lptune-strength" not in test.stdout:
             detail = test.stderr.decode(errors="replace").strip()[-350:]
@@ -197,7 +200,7 @@ def cpp(args, gpu, system, env):
         command += ["-m",str(first),"-ngl","99","--lazy-mode","off","--load-mode","none",
                     "--fit","on","--override-tensor",".*=CUDA0","-np","1","-b","512","-ub","512",
                     "--jinja","--cache-ram","0",
-                    "--host","127.0.0.1","--port",str(args.port),"--alias","qwen4"]
+                    "--host","127.0.0.1","--port",str(args.port),"--alias","qwen38" if dense else "qwen4"]
         return run(args,command+getattr(args,"extra",[]),env)
 
 
@@ -208,22 +211,24 @@ def local_vllm():
         return False
 
 
-def vllm_args(port, strength, container, model=NV_MODEL, revision=None):
+def vllm_args(port, strength, container, model=NV_MODEL, revision=None, *, dense=False):
+    dense = dense or bundle.dense_model(model)
     if revision is None:
-        revision = {NV_MODEL: NV_REV, BASE: REVISION}.get(model)
-    options = ["--trust-remote-code","--code-revision",revision] if revision else []
-    return ["serve",model,"--lptune",ADAPTER,"--lptune-strength",str(strength),
+        revision = {NV_MODEL: NV_REV, BASE: REVISION, bundle.DENSE_BASE: bundle.DENSE_REVISION, bundle.DENSE_NV: bundle.DENSE_NV_REVISION}.get(model)
+    options = ["--trust-remote-code","--code-revision",revision] if revision and not dense else []
+    return ["serve",model,"--lptune",bundle.DENSE if dense else ADAPTER,"--lptune-strength",str(strength),
             *options,"--language-model-only",
             "--enable-prompt-tokens-details","--max-model-len","auto","--max-num-batched-tokens","512",
             "--mamba-ssm-cache-dtype","float32","--cpu-offload-gb","0",
-            "--gpu-memory-utilization","0.985","--served-model-name","qwen4",
+            "--gpu-memory-utilization","0.985","--served-model-name","qwen38" if dense else "qwen4",
             "--host","0.0.0.0" if container else "127.0.0.1","--port",str(8000 if container else port)]
 
 
 def vllm(args, gpu, env):
     docker = not local_vllm()
     print("Using the pinned vLLM Docker image." if docker else "Using your installed vLLM.")
-    model = args.model or NV_MODEL
+    dense = getattr(args,"dense",False)
+    model = args.model or (bundle.DENSE_NV if dense else NV_MODEL)
     local = Path(model).expanduser()
     if local.exists():
         local = local.absolute()
@@ -234,7 +239,7 @@ def vllm(args, gpu, env):
         local = None
     else:
         raise ValueError("Use a local model directory or a Hugging Face repository ID.")
-    revision = {NV_MODEL:NV_REV, BASE:REVISION}.get(model)
+    revision = {NV_MODEL:NV_REV, BASE:REVISION, bundle.DENSE_BASE:bundle.DENSE_REVISION, bundle.DENSE_NV:bundle.DENSE_NV_REVISION}.get(model)
     print("Model:",local or model)
     if args.dry_run:
         return 0
@@ -247,12 +252,12 @@ def vllm(args, gpu, env):
         confirm_model(str(local or model),revision,args.yes,docker=pull)
     elif pull:
         assets.confirm("The runtime check needs the pinned vLLM Docker image.",args.yes)
-    plugin, adapter = assets.prepare_runtime(assets.PLUGIN, assets.BUNDLED_PLUGIN, args.yes)
+    plugin, adapter = assets.prepare_runtime(assets.PLUGIN, assets.BUNDLED_PLUGIN, args.yes, dense=dense)
     with tempfile.TemporaryDirectory(dir=assets.cache(),prefix="vllm-") as folder:
         root = Path(folder)
         assets.unpack(plugin,root)
-        assets.stage_adapter(adapter, root/"lptune_vllm"/"adapter")
-        flags = vllm_args(args.port,args.strength,docker,model,revision)
+        assets.stage_adapter(adapter, root/"lptune_vllm"/"adapter", dense=dense)
+        flags = vllm_args(args.port,args.strength,docker,model,revision,dense=dense)
         if docker:
             if local:
                 mount = f"{local}:{model}:ro"
@@ -270,18 +275,22 @@ def vllm(args, gpu, env):
             env["PYTHONPATH"] = os.pathsep.join(filter(None,(str(root),env.get("PYTHONPATH"))))
             if "VLLM_PLUGINS" in env:
                 env["VLLM_PLUGINS"] += ",lptune"
+        if dense:
+            env["LPTUNE_PROFILE"]="qwen38"
+            if docker:
+                base[2:2] = ["-e", "LPTUNE_PROFILE=qwen38"]
         env["LPTUNE_LAUNCH_CONFIRMED"]="1"
         if args.check:
             return subprocess.call(base+["-m","lptune_vllm.cli","doctor"],env=env)
-        if revision:
+        if revision and not dense:
             print("Using pinned Qwen4 tokenizer code.",flush=True)
         return run(args,base+["-m","vllm.entrypoints.cli.main",*flags],env)
 
 
 def add_arguments(parser):
-    parser.add_argument("target",choices=["qwen4","llama.cpp","vllm","basalt"],help="qwen4 selects a compatible backend")
+    parser.add_argument("target",choices=["qwen4","qwen38","llama.cpp","vllm","basalt"],help="qwen4 or qwen38 selects a compatible backend")
     parser.add_argument("--runtime",choices=["llama.cpp","vllm","basalt"],help="select a specific backend")
-    parser.add_argument("--model","-m",help="Qwen4-35B GGUF file, .basalt pack, model directory or vLLM Hub ID")
+    parser.add_argument("--model","-m",help="Qwen4-35B or Qwen3.8-27B GGUF file, .basalt pack, model directory or vLLM Hub ID")
     parser.add_argument("--lptune-strength","--strength",dest="strength",type=validate_strength,default=1.0)
     parser.add_argument("--port",type=int,default=8000)
     parser.add_argument("--yes","-y",action="store_true",help="approve required downloads")
@@ -293,10 +302,19 @@ def add_arguments(parser):
 def serve(args):
     if not 1 <= args.port <= 65535:
         raise ValueError("Port must be between 1 and 65535.")
-    if args.target!="qwen4" and args.runtime and args.runtime!=args.target:
+    if args.target not in ("qwen4","qwen38") and args.runtime and args.runtime!=args.target:
         raise ValueError("Conflicting runtime selections.")
     system = platform.system()
-    requested = args.runtime or args.target
+    args.dense = (args.target == "qwen38" or bool(args.model and bundle.dense_model(args.model)) or
+                  getattr(args,"lptune",None) in (bundle.DENSE,bundle.DENSE.replace("27b-","27B-")))
+    if args.model and args.model.lower().endswith(".gguf") and Path(args.model).expanduser().is_file():
+        try:
+            meta = assets.gguf_header(assets.model_files(Path(args.model).expanduser())[0])
+            arch = meta.get("general.architecture","")
+            args.dense |= arch.startswith("qwen35") and meta.get(arch+".embedding_length")==5120
+        except (ValueError, OSError):
+            pass
+    requested = args.runtime or ("qwen4" if args.target == "qwen38" else args.target)
     if requested=="qwen4" and args.model:
         location = Path(args.model).expanduser()
         if location.suffix.lower() == ".basalt":

@@ -17,4 +17,4 @@ def _lptune(s,b,g,strength):
 
 
 def edit(state,b,g,strength=1.0):
-    _lptune[(32,4)](state,b,g,strength)
+    _lptune[(state.shape[0],4)](state,b,g,strength)
