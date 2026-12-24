@@ -14,7 +14,7 @@ def test_without_flag():
     assert cli.build_args(argv,"unsupported") is argv
 
 
-@pytest.mark.parametrize("extra",[["--worker-cls","anything"],["--enable-prefix-caching"],
+@pytest.mark.parametrize("extra",[["--worker-cls","anything"],["--scheduler-cls","other"],
                                   ["-tp","2"],["--max-num-seqs","3"],["--additional-config",'{"lptune":{}}'],
                                   ["--lptune=duplicate"],["--revision","main","--revision","other"],["--model-impl","transformers"]])
 def test_conflicts(extra):
@@ -30,7 +30,8 @@ def test_merge_and_pin():
     assert a[:4]==["serve",cli.BASE,"--port","8190"]
     assert a[a.index("--revision")+1]==cli.REVISION
     assert a[a.index("--worker-cls")+1]==cli.WORKER
-    assert "--no-enable-prefix-caching" in a
+    assert "--enable-prefix-caching" in a and "--no-async-scheduling" in a
+    assert a[a.index("--scheduler-cls")+1].endswith(".scheduler.LPTuneScheduler")
     assert "--trust-remote-code" not in a
     cfg=json.loads(a[a.index("--additional-config")+1])
     assert cfg["diagnostics"] and cfg["lptune"]["sha256"]==cli.DIGEST
@@ -120,3 +121,12 @@ def test_invalid_strength(extra):
         cli.build_args(["serve",cli.BASE,"--lptune",cli.ADAPTER,*extra],REFERENCE)
     with pytest.raises(ValueError):
         cli.build_args(["serve",cli.BASE,*extra],REFERENCE)
+
+
+@pytest.mark.parametrize("flag", ["--enable-prefix-caching", "--no-enable-prefix-caching"])
+def test_explicit_cache_choice(monkeypatch, tmp_path, flag):
+    monkeypatch.setattr(cli, "resolve", lambda _: tmp_path)
+    argv = cli.build_args(["serve", "org/variant", "--lptune", flag], REFERENCE)
+    assert argv.count(flag) == 1
+    assert ("--scheduler-cls" in argv) == (flag == "--enable-prefix-caching")
+    assert ("--enable-prefix-caching" in argv) == (flag == "--enable-prefix-caching")

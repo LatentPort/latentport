@@ -56,8 +56,52 @@ patch(ctx, "        vocab = llama_model_get_vocab(model_tgt);", """        if (l
             catch (const std::exception & ex) { SRV_ERR("%s\\n", ex.what()); return false; }
         }
         vocab = llama_model_get_vocab(model_tgt);""")
-patch(ctx, "if (slot.task->params.cache_prompt && !slot.task->is_stateless() && !is_enc_dec) {",
-      "if (!lptune::enabled() && slot.task->params.cache_prompt && !slot.task->is_stateless() && !is_enc_dec) {")
+# The last live state may include the edit even if the client cancelled before
+# consuming any tokens. A matching token prefix alone is never sufficient.
+old_guard = "if (!lptune::enabled() && slot.task->params.cache_prompt && !slot.task->is_stateless() && !is_enc_dec) {"
+guard = old_guard.replace("!lptune::enabled() && ", "")
+if old_guard in ctx.read_text("utf8"):
+    patch(ctx, old_guard, guard)
+patch(ctx, "const auto n_cache_reuse = slot.task->params.n_cache_reuse;",
+      "const auto n_cache_reuse = lptune::enabled() ? 0 : slot.task->params.n_cache_reuse;")
+patch(ctx, "auto reuse = slot.prompt.get_reuse(n_past, has_new_tokens, n_swa_reuse, pos_min);",
+      """auto reuse = slot.prompt.get_reuse(n_past, has_new_tokens, n_swa_reuse, pos_min);
+                                if (lptune::enabled()) {
+                                    // Never reuse a generated tail. Recover the exact unedited recurrent,
+                                    // convolution and PLE state, leaving the matching attention KV in place.
+                                    reuse = {};
+                                    if (params_base.n_ctx_checkpoints > 0 && !input_tokens.has_mtmd &&
+                                            !slot.prompt.tokens.has_mtmd && slot.task->type == SERVER_TASK_TYPE_COMPLETION) {
+                                        for (auto it = slot.prompt.checkpoints.rbegin(); it != slot.prompt.checkpoints.rend(); ++it) {
+                                            const auto & cp = **it;
+                                            if (cp.n_tokens <= 0 || cp.n_tokens > n_prefix ||
+                                                cp.n_tokens >= slot.task->n_tokens() ||
+                                                cp.pos_max + 1 != cp.n_tokens || cp.pos_min != cp.pos_max) {
+                                                continue;
+                                            }
+                                            reuse.ckpt = *it;
+                                            reuse.n_past = cp.n_tokens;
+                                            reuse.pos_next = cp.pos_max + 1;
+                                            break;
+                                        }
+                                    }
+                                }""")
+patch(ctx, "if (cur.id_task != -1) {", "if (!lptune::enabled() && cur.id_task != -1) {")
+# Do not split a prompt merely to create a checkpoint. Save at natural batch
+# boundaries near its end, and at the prefill/decode boundary before the edit.
+patch(ctx, "bool do_checkpoint = params_base.n_ctx_checkpoints > 0;",
+      "bool do_checkpoint = !lptune::enabled() && params_base.n_ctx_checkpoints > 0;")
+patch(ctx, "if (do_checkpoint) {\n                        create_checkpoint(slot, n_tokens_cur, pos_min, pos_max);",
+      """if (lptune::enabled() && params_base.n_ctx_checkpoints > 0 && slot.task->params.cache_prompt &&
+                            !slot.task->is_stateless() && !input_tokens.has_mtmd &&
+                            slot.task->type == SERVER_TASK_TYPE_COMPLETION &&
+                            n_tokens_start > 0 && pos_max + 1 == n_tokens_start && pos_min == pos_max &&
+                            (near_prompt_end || is_last_user_message) &&
+                            (slot.prompt.checkpoints.empty() || slot.prompt.checkpoints.back()->n_tokens < n_tokens_start)) {
+                        do_checkpoint = true;
+                    }
+                    if (do_checkpoint) {
+                        create_checkpoint(slot, n_tokens_cur, pos_min, pos_max);""")
 patch(ctx, "            if (slot.state == SLOT_STATE_DONE_PROMPT) {\n                if (slot.task->type == SERVER_TASK_TYPE_EMBEDDING)", """            const bool edit_after_sample = lptune::enabled() && slot.state == SLOT_STATE_DONE_PROMPT;
             if (slot.state == SLOT_STATE_DONE_PROMPT) {
                 if (slot.task->type == SERVER_TASK_TYPE_EMBEDDING)""")
@@ -65,6 +109,16 @@ patch(ctx, """            slot.print_timings_tg();
         });
 
         // speculative decoding - main model sample and accept""", """            if (edit_after_sample && slot.stats.n_gen == 1 && !llama_vocab_is_eog(vocab, id)) {
+                if (params_base.n_ctx_checkpoints > 0 && slot.task->params.cache_prompt &&
+                        !slot.task->is_stateless() && !slot.prompt.tokens.has_mtmd &&
+                        slot.task->type == SERVER_TASK_TYPE_COMPLETION) {
+                    const auto mem = llama_get_memory(ctx_tgt);
+                    const auto lo = llama_memory_seq_pos_min(mem, slot.id);
+                    const auto hi = llama_memory_seq_pos_max(mem, slot.id);
+                    if (lo == hi && hi + 1 == slot.prompt.n_tokens()) {
+                        create_checkpoint(slot, 0, lo, hi);
+                    }
+                }
                 lptune::apply(ctx_tgt, slot.id);
             }
             slot.print_timings_tg();

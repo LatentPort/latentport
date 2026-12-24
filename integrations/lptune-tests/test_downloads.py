@@ -57,6 +57,7 @@ def test_bad_config_blocks_weights(isolated,monkeypatch):
 
 
 def test_already_bundled(isolated,monkeypatch):
+    monkeypatch.setenv("HF_HUB_OFFLINE","1")
     old=a.BUNDLED_SERVERS["Windows"]
     monkeypatch.setattr(a,"valid",lambda file,obj:obj==old)
     monkeypatch.setattr(a,"resolve",lambda **kw:pytest.fail("unnecessary Hub download"))

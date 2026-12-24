@@ -11,7 +11,7 @@ index 9a13b84..7331dd8 100644
    src/models/qwen4exp/serve/kv.cpp
    src/models/qwen4exp/serve/kv_pool_floor.cpp
 diff --git a/data/flags.toml b/data/flags.toml
-index f40c23f..fd2f227 100644
+index f40c23f..d3df21b 100644
 --- a/data/flags.toml
 +++ b/data/flags.toml
 @@ -274,6 +274,15 @@ kv-pool.help = "a model with a KV pool backs every slot's cells from it, each sl
@@ -19,8 +19,8 @@ index f40c23f..fd2f227 100644
  mtp-max-t.help = "cap the MTP's windows at M tokens (0 = --spec; longer ones come from suffixes)"
  mtp-max-t.doc = {type = "integer", default = "0 (= `spec`)", text = "Flash-Next only. Caps the MTP's own windows."}
 +lptune.flag = {models = ["qwen4exp"]}
-+lptune.help = "serve Qwen4-35B with LPTune, one edit after the first token is selected"
-+lptune.doc = {type = "switch", default = "off", text = "Qwen4-35B on one GPU. Applies one live recurrent edit per response and disables cross-request state reuse."}
++lptune.help = "serve Qwen4-35B with LPTune, prompt caching, one edit per response"
++lptune.doc = {type = "switch", default = "off", text = "Qwen4-35B on one GPU. Applies one live recurrent edit per response and reuses only matching prefill checkpoints."}
 +lptune-file.flag = {by_hand = true, value = "FILE", type = "string", models = ["qwen4exp"]}
 +lptune-file.help = "verified LPTune safetensors file (default lptune.safetensors beside the pack)"
 +lptune-file.doc = {type = "file", default = "beside the pack", text = "The published Qwen4-35B Efficient tensor file for --lptune."}
@@ -31,28 +31,28 @@ index f40c23f..fd2f227 100644
  control-vector-scaled.help = "a control vector GGUF on the residual stream (llama.cpp's\nformat; --control-vector FILE = scale 1).  --serve: requests switch it (cvec=0|1)"
  control-vector-scaled.doc = {type = "`FILE:SCALE[,...]`", default = "off", text = "Flash-Next only. Vectors with their scales."}
 diff --git a/docs/configuration/basalt_config.schema.json b/docs/configuration/basalt_config.schema.json
-index e8f8a60..2e7c0a6 100644
+index e8f8a60..0bcf6fc 100644
 --- a/docs/configuration/basalt_config.schema.json
 +++ b/docs/configuration/basalt_config.schema.json
 @@ -184,6 +184,9 @@
      "route-prior": {"type": ["boolean", "string", "number"], "description": "Flash-Next, Qwen4-35B-A3B, DeepSeek, Hy4-flash and ERNIE-5.5-Flash. **Changes output.** Adds LAMBDA to held experts' router scores; alone, LAMBDA is 0.5 (DeepSeek 0.1, Hy4-flash 0.01, ERNIE-5.5-Flash 0.05). Flash-Next and Qwen4-35B-A3B: needs the device MoE tail. [precision](../precision/qwen38-flash-next.md#lossy-routing-flags)"},
      "script-filter": {"enum": ["auto", "ban-cjk", "ban-latin", "off"], "description": "Suppress cross-lingual script leakage (CJK, Hangul, Kana, Cyrillic, Thai, Arabic, Hebrew, Devanagari) in `--serve` without touching the unhit hot path (hits incur one masked redraw): `auto` applies a `-10` logit penalty on scripts absent from the system/last user turn with adaptive unlock; `ban-cjk` hard-bans (`-inf`) CJK/Hangul even on Chinese/Korean prompts; `ban-latin` keeps Latin inside code spans and fences. Overridable per request via `script_filter`."},
      "mtp-max-t": {"type": ["string", "number"], "description": "Flash-Next only. Caps the MTP's own windows."},
-+    "lptune": {"type": "boolean", "description": "Qwen4-35B on one GPU. Applies one live recurrent edit per response and disables cross-request state reuse."},
++    "lptune": {"type": "boolean", "description": "Qwen4-35B on one GPU. Applies one live recurrent edit per response and reuses only matching prefill checkpoints."},
 +    "lptune-file": {"type": ["string", "number"], "description": "The published Qwen4-35B Efficient tensor file for --lptune."},
 +    "lptune-strength": {"type": ["string", "number"], "description": "Finite nonnegative LPTune strength. Zero bypasses the edit."},
      "control-vector-scaled": {"type": ["string", "number"], "description": "Flash-Next only. Vectors with their scales."},
      "control-vector": {"type": ["string", "number"], "description": "Flash-Next only. A vector at scale 1."},
      "control-vector-layer-range": {"type": "array", "items": {"type": ["string", "number"]}, "minItems": 2, "maxItems": 2, "description": "Flash-Next only. Layers it applies to, inclusive."},
 diff --git a/docs/configuration/index.md b/docs/configuration/index.md
-index 9436c7c..5ad225c 100644
+index 9436c7c..526fe25 100644
 --- a/docs/configuration/index.md
 +++ b/docs/configuration/index.md
 @@ -312,6 +312,9 @@ A split or a peer's prompt stage keeps it on every card: each stage applies the
  <!-- flag rows: server engine -->
  | Setting | Where | Type, values | Default | What it does |
  | --- | --- | --- | --- | --- |
-+| `lptune` | entry or engine | switch | off | Qwen4-35B on one GPU. Applies one live recurrent edit per response and disables cross-request state reuse. |
++| `lptune` | entry or engine | switch | off | Qwen4-35B on one GPU. Applies one live recurrent edit per response and reuses only matching prefill checkpoints. |
 +| `lptune-file` | entry or engine | file | beside the pack | The published Qwen4-35B Efficient tensor file for --lptune. |
 +| `lptune-strength` | entry or engine | number | 1 | Finite nonnegative LPTune strength. Zero bypasses the edit. |
  | `control-vector` | entry or engine | file | off | Flash-Next only. A vector at scale 1. |
@@ -72,13 +72,13 @@ index 7da8ebc..e4f8d60 100644
  
  /// The merged tokens of an encoded picture or video group: `nx` across, `ny` down (0: placed as a sequence). `w` and `h`
 diff --git a/include/basalt/model/flag_table.inc b/include/basalt/model/flag_table.inc
-index bbbc88e..2a018b1 100644
+index bbbc88e..3244c15 100644
 --- a/include/basalt/model/flag_table.inc
 +++ b/include/basalt/model/flag_table.inc
 @@ -1,5 +1,5 @@
  // Written by tools/flags/gen.py from data/flags.toml: edit the table and run it again.
 -// table sha256 f09e34b28654a67383dc02fed8423be65897edc9ae317ffe0779d15dd4104e69
-+// table sha256 0e70ef7645f9acd819285203ea171421cfe7821ce2b4a67a1218eea7e75130e7
++// table sha256 b36d1dc323f5b008521a4fdc4f6dae719dba1606efc0bb6e876abc7db0a09a7f
  // models sha256 8da994fe0592292e7c7495e7cb43c620003b2486c91f23dd4f61484972a11b07
  //
  // BASALT_FLAG(id, name, kind, common, eq, models, min_models, min, choices, error, area)
@@ -120,8 +120,21 @@ index 571193e..c3d0841 100644
      /// The forms the pack's weights are in, from its sections (engine_run): the prompt path's readers and buffers follow them.
      bool native_dense = false;   ///< the dense projections are native GGUF blocks (no int8 copy)
      bool hc_bf16 = false;        ///< the hyper-connection matrices are BF16 (no int8 or FP8 copy)
+diff --git a/include/basalt/program/options.hpp b/include/basalt/program/options.hpp
+index a280b8a..2645f2b 100644
+--- a/include/basalt/program/options.hpp
++++ b/include/basalt/program/options.hpp
+@@ -178,6 +178,8 @@ struct CommonOptions {
+     /// again).  One is the GDN recurrence of the 36 layers, the QSA indexer tails and the PLE history (~118 MB of host
+     /// RAM); the KV cache itself is positional and stays where it is.
+     int prompt_cache = model::flag_default::prompt_cache;
++    // Keep only exact prefill snapshots when the decoder changes recurrent state.
++    bool prefill_only_cache = false;
+     /// --serve: the page-locked RAM, in MiB, the checkpoints of every chain share (the solo session's and every batch
+     /// slot's).  Held from the start; when the chains hold more than it fits, the least recently used checkpoint leaves.
+     int64_t checkpoint_pool_mib = model::flag_default::checkpoint_pool_mib;
 diff --git a/src/models/qwen4exp/flags.cpp b/src/models/qwen4exp/flags.cpp
-index 044a6c1..206b5f4 100644
+index 044a6c1..68c63c3 100644
 --- a/src/models/qwen4exp/flags.cpp
 +++ b/src/models/qwen4exp/flags.cpp
 @@ -9,6 +9,8 @@
@@ -151,7 +164,7 @@ index 044a6c1..206b5f4 100644
      case Flag::control_vector: o.cvec_files.push_back({text, 1.0f}); break;
      case Flag::control_vector_scaled: {
          // FILE:SCALE, comma-separated; the LAST colon splits
-@@ -167,6 +180,22 @@ const model::KvFormats& kv_formats() {
+@@ -167,6 +180,26 @@ const model::KvFormats& kv_formats() {
  std::optional<int> finish_flags(Options& o) {
      if (const auto code = model::check_kv(kv_formats(), o.kv, "basalt generate")) return code;
      if (o.kv.empty()) o.kv = model::kv_default(kv_formats());
@@ -165,8 +178,12 @@ index 044a6c1..206b5f4 100644
 +            return 2;
 +        }
 +        // Never turn state from a generated continuation into a later native prompt.
-+        o.prompt_cache = 0;
-+        o.prompt_cache_every = 0;
++        o.prefill_only_cache = true;
++        if (o.batch > 1) {
++            basalt::log::error("basalt", "LPTune prompt caching requires a single slot");
++            return 2;
++        }
++        o.batch = 1;
 +        o.conversation_cache_mib = 0;
 +        o.conversation_cache_disk_mib = 0;
 +        o.conversation_cache_dir.clear();
@@ -277,7 +294,7 @@ index 16b4c2e..dc46144 100644
      using Context::model_file;
 diff --git a/src/models/qwen4exp/serve/lptune.cpp b/src/models/qwen4exp/serve/lptune.cpp
 new file mode 100644
-index 0000000..65ab6b0
+index 0000000..c2ccb82
 --- /dev/null
 +++ b/src/models/qwen4exp/serve/lptune.cpp
 @@ -0,0 +1,81 @@
@@ -331,7 +348,7 @@ index 0000000..65ab6b0
 +        error = std::string("LPTune upload: ") + cudaGetErrorString(rc);
 +        return false;
 +    }
-+    basalt::log::info("basalt lptune", "LPTune-Qwen4-35b-Efficient verified, strength=%.8g, prompt reuse disabled",
++    basalt::log::info("basalt lptune", "LPTune-Qwen4-35b-Efficient verified, strength=%.8g, prefill checkpoints only",
 +                      (double) o.lptune_strength);
 +    return true;
 +}
@@ -387,19 +404,44 @@ index c8feb13..77c6e7b 100644
      if (e_.turns) return {Status::Error, "qwen4exp: the slot's solo windows could not start (no room for their graphs?)"};
      if (r.pos == 0 && !e_.commit_settle(err)) return {Status::Error, err};
 diff --git a/src/program/cli/flag_help.inc b/src/program/cli/flag_help.inc
-index 3f9471a..8cb731f 100644
+index 3f9471a..a4ace60 100644
 --- a/src/program/cli/flag_help.inc
 +++ b/src/program/cli/flag_help.inc
 @@ -182,6 +182,9 @@
  "                       allocated at start and never trimmed. A start whose floor does not fit is refused with\n"
  "                       the largest N that does. --max-context still caps each conversation.\n"
  "  --mtp-max-t M        cap the MTP's windows at M tokens (0 = --spec; longer ones come from suffixes)\n"
-+"  --lptune             serve Qwen4-35B with LPTune, one edit after the first token is selected\n"
++"  --lptune             serve Qwen4-35B with LPTune, prompt caching, one edit per response\n"
 +"  --lptune-file FILE   verified LPTune safetensors file (default lptune.safetensors beside the pack)\n"
 +"  --lptune-strength F  strength for --lptune (default 1, zero leaves the state unchanged)\n"
  "  --control-vector-scaled FILE:SCALE[,...]  a control vector GGUF on the residual stream (llama.cpp's\n"
  "                       format; --control-vector FILE = scale 1).  --serve: requests switch it (cvec=0|1)\n"
  "  --control-vector-layer-range A B  the layers it follows (inclusive; default 1 .. the last)\n"
+diff --git a/src/program/serve/request_restore.cpp b/src/program/serve/request_restore.cpp
+index 3cc3467..6baf162 100644
+--- a/src/program/serve/request_restore.cpp
++++ b/src/program/serve/request_restore.cpp
+@@ -220,7 +220,10 @@ Flow Request::restore() {
+     own_slot = in_slot ? slot_b : runtime_.slot0_solo() ? 0 : -1;
+     // every source checks its own control-vector state: a parked conversation may hold the wanted one when the live
+     // conversation does not
+-    if (runtime_.o.prompt_cache > 0) respell_prompt();
++    // Keep the model's prefill checkpoints and their matching KV rows. A live
++    // generated tail may already contain a state edit even on a cancelled turn.
++    if (runtime_.o.prefill_only_cache) runtime_.live_ok = false;
++    if (runtime_.o.prompt_cache > 0 && !runtime_.o.prefill_only_cache) respell_prompt();
+     // Compare against the post-respell prompt and media positions so a yielded read before the first image resumes.
+     if (!partial_prompt.empty()) own_partial = partial_prompt == ids32 && partial_imgs == runtime_.req_imgs;
+     resumed_partial = false;
+@@ -246,7 +249,7 @@ Flow Request::restore() {
+         // the slots: an idle slot that holds the start of this prompt (the conversation it served last) is a
+         // source too - its sessions are copied back below, so only the new part is read
+         SlotStart<ConvCheckpoint> from;
+-        if (runtime_.o.prompt_cache > 0 && runtime_.slots_copy_checkpoints()) {
++        if (runtime_.o.prompt_cache > 0 && !runtime_.o.prefill_only_cache && runtime_.slots_copy_checkpoints()) {
+             from = slot_start(runtime_.bs, own_slot, want_cvec, resume, runtime_.slots_share_cells() && !in_slot, eligible);
+             // The solo session's chain is slot 0's conversation, a source for requests in another slot.
+             if (in_slot && runtime_.slot0_solo() && solo_book.cvec == want_cvec)
 diff --git a/src/program/serve/session_request.cpp b/src/program/serve/session_request.cpp
 index baa83d4..a1c69c5 100644
 --- a/src/program/serve/session_request.cpp
@@ -413,10 +455,22 @@ index baa83d4..a1c69c5 100644
                             !script_guard.on && ppl == nullptr;
      d.drawn_drafts = own_drafts_ && e0 == 0 && ppl == nullptr && T > 1;
 diff --git a/src/program/serve/slot_window.cpp b/src/program/serve/slot_window.cpp
-index dccd856..6cbfab3 100644
+index dccd856..513fcac 100644
 --- a/src/program/serve/slot_window.cpp
 +++ b/src/program/serve/slot_window.cpp
-@@ -121,6 +121,7 @@ void Runtime::slot_window_begin(int b, SlotWin& w, int limit) {
+@@ -46,7 +46,10 @@ void Runtime::slot_window_begin(int b, SlotWin& w, int limit) {
+     basalt::kernels::SamplerParams& sp = slot_sampling[(size_t) b];
+     const int own_limit = s.window_limit(sl.p);
+     const int room = (int) std::min<int64_t>({slot_context(b) - sl.p, limit, own_limit > 0 ? own_limit : INT64_MAX});
+-    const int most = std::min({s.max_window(), room, (int) std::size(sl.dr) + 1});
++    // Sample the first token alone. A suffix match from an earlier turn can
++    // otherwise accept multiple tokens before the first continuation is seen.
++    const int most = o.prefill_only_cache && sl.produced == 0 ? 1 :
++        std::min({s.max_window(), room, (int) std::size(sl.dr) + 1});
+     const int own = s.own_window(sl.dprob, sl.n_dr);
+     const bool is_tree = sl.n_dr > 0 && sl.dprob[0] > 1.5f;
+     w.T = std::max(1, std::min(is_tree || w.cost_planned ? sl.n_dr + 1 : own > 0 ? own : w.confident ? sl.n_dr + 1 : bpolicy->window(sl.dprob, sl.n_dr), most));
+@@ -121,6 +124,7 @@ void Runtime::slot_window_begin(int b, SlotWin& w, int limit) {
      w.tree_acc = -1;
      if (T > 1 && !w.from_sfx && !w.from_grammar) w.d.tree_accepted = &w.tree_acc;
      w.d.sampling = &sp;

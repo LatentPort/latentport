@@ -93,7 +93,7 @@ def test_pinned_build_and_reuse(monkeypatch, tmp_path):
     monkeypatch.setattr(b.assets, "confirm", lambda *_: None)
     monkeypatch.setattr(b, "_build", build)
     monkeypatch.setattr(b.subprocess, "run", lambda *a, **kw:
-                        subprocess.CompletedProcess(a, 0, b"--lptune-file", b""))
+                        subprocess.CompletedProcess(a, 0, b"--lptune-file prompt caching, one edit", b""))
     path = b.binary({}, opts)
     assert path == b.binary({}, opts) and len(calls) == 1
     assert b.REVISION[:12] in str(path)

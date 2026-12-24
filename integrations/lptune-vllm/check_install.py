@@ -23,7 +23,7 @@ assert len(captured) == 1
 args = captured[0]
 assert args.model_tag == BASE and args.port == 8172
 assert args.worker_cls == "lptune_vllm.worker.LPTuneWorker"
-assert args.enforce_eager and args.max_num_seqs == 1 and not args.enable_prefix_caching
+assert args.enforce_eager and args.max_num_seqs == 1 and args.enable_prefix_caching
 assert args.revision == args.tokenizer_revision == REVISION
 config = args.additional_config
 if isinstance(config, str):

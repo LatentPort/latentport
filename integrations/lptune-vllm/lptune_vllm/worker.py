@@ -16,7 +16,11 @@ def verify_base(config):
 class LPTuneRunner(GPUModelRunner):
     def __init__(self,config,device):
         pc=config.parallel_config
-        if (not verify_base(config.model_config) or config.cache_config.enable_prefix_caching or
+        if config.cache_config.enable_prefix_caching:
+            if (config.scheduler_config.scheduler_cls != __package__+".scheduler.LPTuneScheduler"
+                    or config.scheduler_config.async_scheduling):
+                raise RuntimeError("LPTune prefix caching requires its isolated scheduler")
+        if (not verify_base(config.model_config) or
             config.speculative_config is not None or not config.model_config.enforce_eager or
             config.lora_config is not None or config.scheduler_config.max_num_seqs!=1 or
             (pc.tensor_parallel_size,pc.pipeline_parallel_size,pc.data_parallel_size)!=(1,1,1)):
@@ -41,7 +45,16 @@ class LPTuneRunner(GPUModelRunner):
     def prepare_attn(self,input_batch):
         tables,slots=super().prepare_attn(input_batch)
         if first_decode(input_batch,self.req_states,self.edited):
-            self.lptune.apply(self.lptune_views,tables)
+            # The pinned runner migrates a crossing state after prepare_attn.
+            # Edit the private live source, not column zero or the new empty block.
+            column = 0
+            if self.cache_config.enable_prefix_caching:
+                i = int(input_batch.idx_mapping_np[0])
+                column = int(self.model_state._mamba_state_idx_gpu[i].item())
+                last = (int(self.req_states.prompt_len.np[i])-1) // self.cache_config.mamba_block_size
+                if column != last:
+                    raise RuntimeError("LPTune did not find the prompt's final state block")
+            self.lptune.apply(self.lptune_views,tables,column)
             self.edited.add(input_batch.req_ids[0])
             log.info("LPTune-Qwen4-35b-Efficient applied to 30 layers")
         return tables,slots

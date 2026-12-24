@@ -8,14 +8,27 @@ tags:
 - inference
 - llama-cpp
 - vllm
+- basalt
 - lptune
+- qwen
+- qwen4-35b-a3b
+- adapter
+- code-generation
+- coding-agent
+- tool-calling
+- reasoning
+- token-efficiency
+- efficient-inference
+- local-inference
+- recurrent-state
+- gated-deltanet
 ---
 
 # LPTune-Qwen4-35b-Efficient
 
 **Native performance. LPTune used 37.0% fewer output tokens and 42.1% less time across 100 matched coding evaluations, with zero modifications to the underlying model weights. At Low reasoning effort, output tokens fell by 63.8%.**
 
-[Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.1.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.1.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
+[Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.3.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.3.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
 
 LPTune is a learned edit to the live internal state of [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B). It acts once per continuing assistant response, after the model has processed the prompt and selected the first token. It adds no prompt tokens. The same adapter works with Off, Low, High and XHigh.
 
@@ -28,7 +41,7 @@ The edit leaves the attention KV cache and convolution history untouched. On an 
 ## Quick start
 
 ```bash
-pip install lptune
+pip install -U lptune
 lptune serve qwen4
 ```
 
@@ -38,12 +51,19 @@ Use any Qwen4-35B model or quantization your backend can load with the Qwen4-35B
 
 - **Your own GGUF** · `lptune serve qwen4 -m /path/to/model.gguf`
 - **vLLM** · `lptune serve vllm` or `lptune serve vllm -m org/model`
+- **[Basalt](https://github.com/LatentPort/latentport/tree/lptune-v1.3.0/integrations/basalt)** · `lptune serve basalt` on one NVIDIA SM120 GPU. The first run can build the pinned engine locally.
 - **OpenCode** · `lptune serve qwen4 --opencode`
 - **Half strength** · `lptune serve qwen4 --lptune-strength 0.5`
 
 The default strength is `1.0`. Use `0` to leave the state unchanged. Reasoning effort stays under your control.
 
 Use Python 3.11+ and one NVIDIA GPU with room for the model, context and workspace. See the [installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) for hardware requirements and the `--lptune` flag in existing llama.cpp and vLLM setups.
+
+## Prompt caching
+
+**Prompt caching is on by default** in llama.cpp, vLLM and Basalt with LPTune 1.3.0. It works across compatible Qwen4-35B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
+
+Upgrade with `pip install -U lptune` and restart your server. Rebuild manually installed engines with the current integration. The adapter weights are unchanged.
 
 ## LPTune vs Native — All evaluations combined
 
@@ -71,7 +91,13 @@ These results describe this coding panel. Performance can vary by task, hardware
 ## Files
 
 - `lptune.safetensors` contains the FP32 state adapter (63,406,368 bytes).
-- `lptune.json` records the reference model revision, tensor layout, scaling and default strength.
+- [`config.json`](./config.json) records the reference model revision, tensor layout, scaling and default strength. `lptune.json` is an identical copy for older runtimes.
 - `evaluation.csv` contains the paired scores, output counts, tool calls and task times, grouped by anonymous issue ID and effort.
 
+LPTune 1.2.1 and later fetch `config.json` and `lptune.safetensors` directly from this repository on first use. Both files are verified and cached for subsequent launches. For a manual download, run `hf download latentport/LPTune-Qwen4-35b-Efficient config.json lptune.safetensors`.
+
 Use the adapter through the LPTune integration. Keep the base weights separate. The adapter is licensed under Apache-2.0. The base model and inference runtimes retain their own terms.
+
+## Contact
+
+<simon@latentport.com>

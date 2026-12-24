@@ -31,7 +31,9 @@ lptune serve qwen4
 
 For Basalt on a Blackwell SM120 GPU, run `lptune serve basalt`. [Basalt setup](integrations/basalt)
 
-[Install for llama.cpp, vLLM or Basalt](docs/lptune/README.md) · [Get the release](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.2.1)
+LPTune enables prompt caching by default in llama.cpp, vLLM and Basalt across compatible Qwen4-35B models and quantizations.
+
+[Install for llama.cpp, vLLM or Basalt](docs/lptune/README.md) · [Get the release](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.3.0)
 
 ## Get started
 

@@ -27,7 +27,7 @@ def build_args(args, version):
     for flag in ("--lptune","--lptune-strength","--additional-config","--revision","--tokenizer-revision"):
         if flags.count(flag)>1:
             raise ValueError("Duplicate "+flag)
-    bad={"--worker-cls","--worker-extension-cls","--enable-prefix-caching","--speculative-config",
+    bad={"--worker-cls","--worker-extension-cls","--scheduler-cls","--async-scheduling","--speculative-config",
          "--enable-lora","--hf-overrides","--model-impl","--config",
          "--model","--no-enforce-eager","--kv-transfer-config"}
     if bad.intersection(flags):
@@ -78,7 +78,15 @@ def build_args(args, version):
         rest+=["--tokenizer-revision",opt.tokenizer_revision]
     if "--engram-config" not in flags:
         rest += ["--engram-config", '{"cpu_offload":false,"disk_offload":false}']
-    for name in ("--enforce-eager","--no-enable-prefix-caching","--enable-auto-tool-choice"):
+    if "--enable-prefix-caching" in flags and "--no-enable-prefix-caching" in flags:
+        raise ValueError("Conflicting prefix cache options")
+    if "--no-enable-prefix-caching" not in flags:
+        if "--enable-prefix-caching" not in flags:
+            rest.append("--enable-prefix-caching")
+        rest += ["--scheduler-cls", __package__+".scheduler.LPTuneScheduler"]
+        if "--no-async-scheduling" not in flags:
+            rest.append("--no-async-scheduling")
+    for name in ("--enforce-eager","--enable-auto-tool-choice"):
         if name not in flags:
             rest.append(name)
     for flag in ("--tool-call-parser","--reasoning-parser"):
@@ -109,7 +117,7 @@ def register():
         raise SystemExit(f"LPTune startup failed. {exc}") from exc
     os.environ["VLLM_USE_RUST_FRONTEND"]="0"
     sys.argv[1:] = argv
-    print(f"Selected {ADAPTER}. Single sequence, eager execution, prefix sharing disabled.",
+    print(f"Selected {ADAPTER}. Single sequence, eager execution, isolated decode state.",
           file=sys.stderr, flush=True)
 
 

@@ -20,9 +20,6 @@ src.mkdir(exist_ok=True,parents=True)
 shutil.copy2(here/"pyproject.toml",src)
 if bundle is not None:
     shutil.copy2(here/"Dockerfile",target)
-else:
-    meta=src/"pyproject.toml"
-    meta.write_text(meta.read_text(encoding="utf-8").replace('version = "1.1.0"', 'version = "1.2.1"'), encoding="utf-8", newline="\n")
 shutil.copytree(here/"lptune_vllm",src/"lptune_vllm",dirs_exist_ok=True,ignore=shutil.ignore_patterns("__pycache__"))
 shutil.copy2(here.parents[1]/"src/latentport/lptune/bundle.py",src/"lptune_vllm")
 shutil.copy2(here.parents[1]/"LICENSE",src)

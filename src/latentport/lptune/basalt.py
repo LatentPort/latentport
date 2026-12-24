@@ -48,7 +48,8 @@ def select_pack(model):
 def _probe(exe, env):
     test = subprocess.run([str(exe), "--help"], capture_output=True,
                           timeout=30, env=env)
-    return test.returncode == 0 and b"--lptune-file" in test.stdout + test.stderr
+    help_text = test.stdout + test.stderr
+    return test.returncode == 0 and b"--lptune-file" in help_text and b"prompt caching, one edit" in help_text
 
 
 def _compiler_env(env):
@@ -107,7 +108,7 @@ def binary(env, args):
     if explicit:
         path = Path(explicit).expanduser().absolute()
         if not path.is_file() or not _probe(path, env):
-            raise RuntimeError("LPTUNE_BASALT_BIN must point to a Basalt executable with LPTune support.")
+            raise RuntimeError("LPTUNE_BASALT_BIN must point to a Basalt executable built with the LPTune prompt cache patch.")
         return path
     key = REVISION[:12] + "-" + hashlib.sha256(PATCH.read_bytes()).hexdigest()[:12]
     root = assets.cache() / "basalt" / key

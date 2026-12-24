@@ -34,7 +34,7 @@ With `--lptune` alone the direct CLI expects `lptune.safetensors` beside the mod
 
 Qwen4 samples its first token normally. At the first continuation the server edits the active slot's 30 recurrent matrices on the GPU. It does this before verification, outside captured graph replay. It leaves convolution history, attention KV and draft weights untouched. A response that stops after the first token never invokes the edit. Resuming a reply after a thinking-budget split does not apply it again.
 
-This version disables prompt and conversation cache reuse with `--lptune` to keep edited state out of later prompts. Each new assistant turn reads its own history. If Basalt reconstructs the state after a budget split, only the generated prefix carries the earlier edit's effect into that pass. Speculative decoding and concurrent requests remain available.
+Prompt caching is enabled with `--lptune`. Basalt restores a matching prompt checkpoint and reads the rest of the history. It never uses the previous response’s edited live state as a new prompt. The server runs one sequence at a time. It samples the first output token normally, then permits speculative decoding once the edit has run. Rebuild older custom binaries with the new patch, including any executable selected with `LPTUNE_BASALT_BIN`.
 
 ## Verification
 

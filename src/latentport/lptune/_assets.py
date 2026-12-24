@@ -58,15 +58,15 @@ BUNDLED_SERVERS = {
                    123132336, "4f2ff9ca62ad9b773ff7e667284d3e4f8ffbae0f0568157db6396c060455e03c"),
 }
 BUNDLED_PLUGIN = Asset(RELEASE + "lptune_vllm-1.1.0-py3-none-any.whl", 58910474, "2cdc07e74151274b98c4115a784fe691442acc5305cbbb2ebc1c5c86633185b1")
-RUNTIME = "https://github.com/LatentPort/latentport/releases/download/lptune-v1.2.1/"
+RUNTIME = "https://github.com/LatentPort/latentport/releases/download/lptune-v1.3.0/"
 SERVERS = {
     "Windows": Asset(RUNTIME + "lptune-runtime-windows-sm120.zip",
-                     64685926, "0166a56666239b7a4fb4ab5078a4bf574bf97bfa2991fd6bbca2e8143142c762"),
+                     61836385, "ff2c497cd9e8219032ad677282093145c9b194541c9c28f2422a632f38467d06"),
     "Linux": Asset(RUNTIME + "lptune-runtime-linux-sm89.tar.gz",
-                   64069769, "e7b78943aaa1f32c76c2fb83290fb28514069ae87367673ebafc1bc0ba6752b2"),
+                   66962712, "955f6b36094fd3e8619a83f9abd5802c5f0d5782b2ef7c53579b0d9386a8944a"),
 }
-PLUGIN = Asset(RUNTIME + "lptune_vllm-1.2.1-py3-none-any.whl", 14814,
-               "bdec5063de0814eb285565fa287aee1a318a7b8948f0c071d64033837f35ffd7")
+PLUGIN = Asset(RUNTIME + "lptune_vllm-1.3.0-py3-none-any.whl", 16384,
+               "c738770572d021629ad4ded62309c141bcdd767d55ab5e00445662133797b917")
 LIBS = {
     "Linux": (
         Asset(NVIDIA + "cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-13.0.48-archive.tar.xz",
@@ -178,7 +178,9 @@ def prepare(assets, yes, extra=""):
 
 def prepare_runtime(runtime, previous, yes, extra="", libs=()):
     """Keep verified all-in-one installations usable, including offline."""
-    if valid(artifact(previous), previous):
+    if (os.getenv("HF_HUB_OFFLINE", "").upper() in ("1", "ON", "TRUE", "YES")
+            and not valid(artifact(runtime), runtime) and valid(artifact(previous), previous)):
+        print("Offline legacy runtime selected. Update online to enable prompt caching.")
         prepare([previous, *libs], yes, extra)
         return previous, None
     try:

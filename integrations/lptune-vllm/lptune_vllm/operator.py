@@ -54,11 +54,14 @@ class Operator:
         self.g=tensors["G"].squeeze(-1).contiguous().to(device)
         self.device=device
 
-    def apply(self,views,table):
+    def apply(self,views,table,column=0):
         if not self.strength:
             return
         from .kernel import edit
-        indices={i:int(table[i][0,0].item()) for i,_ in views}
+        groups = {i for i,_ in views}
+        if column < 0 or any(column >= table[i].shape[1] for i in groups):
+            raise RuntimeError("Missing live LPTune state column")
+        indices={i:int(table[i][0,column].item()) for i in groups}
         if any(not (0<indices[i]<s.shape[0]) or s.device!=self.b.device for i,s in views):
             raise RuntimeError("Missing, reserved or nonlocal recurrent block")
         for layer,(group,state) in enumerate(views):

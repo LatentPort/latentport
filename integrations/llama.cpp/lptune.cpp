@@ -181,11 +181,14 @@ void configure(common_params & p, bool instance) {
             p.speculative.types==std::vector<common_speculative_type>{COMMON_SPECULATIVE_TYPE_NONE},
             "requires one model without parallel slots, state restore, context shift, LoRA or speculation");
     p.n_parallel=1;
-    p.cache_prompt=false;
+    // Reuse only clean, in-slot prefill checkpoints. Do not persist a generated
+    // state in the external prompt store or move non-contiguous token chunks.
+    p.cache_disk_path.clear();
     p.cache_ram_mib=0;
     p.cache_ram_explicit=true;
     p.n_cache_reuse=0;
-    p.n_ctx_checkpoints=0;
+    if (!p.cache_prompt) { p.n_ctx_checkpoints = 0; }
+    if (p.n_ctx_checkpoints > 4) { p.n_ctx_checkpoints = 4; }
 }
 void prepare(const std::string &) {
     if (prepared) { return; }
@@ -215,7 +218,7 @@ void check(llama_context * ctx) {
                 ggml_is_contiguous(s) && s->buffer && !ggml_backend_buffer_is_host(s->buffer),
                 "all 30 FP32 SSM layers must reside on CUDA; check available VRAM and -ngl");
     }
-    fprintf(stderr,"LPTune-Qwen4-35b-Efficient verified %s 30/30 CUDA FP32 strength=%.8g per-response, one slot, cache reuse disabled\n",sha,strength);
+    fprintf(stderr,"LPTune-Qwen4-35b-Efficient verified %s 30/30 CUDA FP32 strength=%.8g per-response, one slot, prefill checkpoint isolation\n",sha,strength);
 }
 void apply(llama_context * ctx,int seq) {
     llama_synchronize(ctx);

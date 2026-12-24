@@ -21,6 +21,8 @@ LPTune detects your GPU, finds compatible local model files and asks before down
 
 [llama.cpp, vLLM and Basalt setup and troubleshooting](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md)
 
+**Prompt caching is on by default** in llama.cpp, vLLM and Basalt with LPTune 1.3.0. It works across compatible Qwen4-35B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
+
 The first launch downloads the adapter configuration and weights from Hugging Face when needed. All three backends reuse the same verified adapter cache. Existing self-contained installations keep working offline.
 
 The default vLLM models use pinned Qwen4 tokenizer code. Serving stays on localhost. Model and runtime downloads are separate from the Python package. The inference servers and base model retain their own licenses.

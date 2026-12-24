@@ -196,7 +196,7 @@ def cpp(args, gpu, system, env):
         first = assets.obtain(plan)
         command += ["-m",str(first),"-ngl","99","--lazy-mode","off","--load-mode","none",
                     "--fit","on","--override-tensor",".*=CUDA0","-np","1","-b","512","-ub","512",
-                    "--jinja","--no-cache-prompt","--cache-ram","0","--ctx-checkpoints","0",
+                    "--jinja","--cache-ram","0",
                     "--host","127.0.0.1","--port",str(args.port),"--alias","qwen4"]
         return run(args,command+getattr(args,"extra",[]),env)
 
@@ -214,7 +214,7 @@ def vllm_args(port, strength, container, model=NV_MODEL, revision=None):
     options = ["--trust-remote-code","--code-revision",revision] if revision else []
     return ["serve",model,"--lptune",ADAPTER,"--lptune-strength",str(strength),
             *options,"--language-model-only",
-            "--max-model-len","32768","--max-num-batched-tokens","512",
+            "--enable-prompt-tokens-details","--max-model-len","auto","--max-num-batched-tokens","512",
             "--mamba-ssm-cache-dtype","float32","--cpu-offload-gb","0",
             "--gpu-memory-utilization","0.985","--served-model-name","qwen4",
             "--host","0.0.0.0" if container else "127.0.0.1","--port",str(8000 if container else port)]
