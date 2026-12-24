@@ -17,34 +17,70 @@ combine contexts, or branch and save state for later use.
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
 [![PyPI](https://img.shields.io/pypi/v/latentport)](https://pypi.org/project/latentport/)
 
-## LPTune for Qwen3.8-27B
+## LPTune
 
-[Get the Qwen3.8 adapter](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) and use it with llama.cpp, vLLM or Basalt. The learned edit operates once per continuing response on 48 layers of recurrent memory. The prompt and model weights stay unchanged.
+**LPTune helps coding agents use fewer output tokens without changing the model’s weights or your prompt.** It works with llama.cpp, vLLM and Basalt.
+
+The model reads the prompt and samples the first token normally. If the response continues, LPTune applies one learned edit to the model’s live recurrent memory. The model then generates the rest of the response on its own.
+
+| Supported model | Server ID | Output token savings | Comparison |
+| --- | --- | ---: | --- |
+| [Qwen4-35B-A3B](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) | `qwen4` | **37.0%** | Total across 100 matched evaluations, including failures. LPTune passed 64 and Native passed 63. |
+| [Qwen3.8-27B](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) | `qwen38` | **42.1%** | Average per task across 47 selected pairs where both passed. Output fell from 8,774 to 5,084 tokens. |
+
+### Quick start
+
+Use Python 3.11 or later and one supported NVIDIA GPU with room for the model and its context.
 
 ```bash
 pip install -U lptune
-lptune serve qwen38
-```
-
-Use model `qwen38` at `http://127.0.0.1:8000/v1`. Specify `-m /path/to/model.gguf` for a local quantization, `--runtime vllm` for vLLM or `--runtime basalt` for Basalt. Set `--strength 0.5` to halve the edit. The default is 1.0. Prompt caching is enabled by default across compatible model variants and quantizations in all three backends.
-
-## LPTune for Qwen4
-
-**Native performance.** [LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient)
-makes a learned edit to live internal state with zero changes to model weights.
-Across 100 matched coding evaluations with llama.cpp, LPTune used **37.0% fewer output tokens
-and 42.1% less time**. LPTune passed 64 cases and Native passed 63.
-
-```bash
-pip install lptune
 lptune serve qwen4
 ```
 
-For Basalt on a Blackwell SM120 GPU, run `lptune serve basalt`. [Basalt setup](integrations/basalt)
+Replace `qwen4` with `qwen38` to switch models. LPTune detects your GPU, looks for local model files and asks before downloading anything missing. Point your OpenAI-compatible client at `http://127.0.0.1:8000/v1` and use the same server ID.
 
-LPTune enables prompt caching by default in llama.cpp, vLLM and Basalt across compatible Qwen4-35B models and quantizations.
+**Prompt caching is on by default** in all three backends across compatible model variants and quantizations. Keep the server running and send the full conversation on each turn. The server reuses a matching prompt checkpoint when available and processes the rest of the history before the next edit.
 
-[Install for llama.cpp, vLLM or Basalt](docs/lptune/README.md) · [Get the release](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0)
+[Installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) · [Runtime downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0)
+
+### Coding results
+
+Both evaluations used llama.cpp with Q4_K_M on one NVIDIA L40S. **Native** means the same model with LPTune disabled. The two tables measure different outcomes.
+
+#### Total output and task completion
+
+**Native performance on Qwen4-35B-A3B.** LPTune passed 64 of 100 evaluations to Native’s 63, using **37.0% fewer output tokens and 42.1% less time**. At Low, both passed 18 of 28 cases and LPTune used **63.8% fewer tokens**.
+
+| Thinking | Model | Passed | Success | Total tokens | Tokens/success | Tool calls | Total time | Token savings |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Off | Native | 8/16 | 50.0% | 57,857 | 7,232 | 132 | 37m 40s | — |
+| Off | **LPTune** | **9/16** | **56.3%** | 38,139 | 4,238 | 119 | 11m 10s | **34.1%** |
+| Low | Native | 18/28 | 64.3% | 152,239 | 8,458 | 106 | 28m 17s | — |
+| Low | **LPTune** | **18/28** | **64.3%** | 55,144 | 3,064 | 76 | 11m 07s | **63.8%** |
+| High | Native | 19/28 | 67.9% | 315,187 | 16,589 | 99 | 53m 46s | — |
+| High | **LPTune** | 18/28 | 64.3% | 192,248 | 10,680 | 97 | 33m 56s | **39.0%** |
+| XHigh | Native | 18/28 | 64.3% | 712,185 | 39,566 | 149 | 2h 03m 11s | — |
+| XHigh | **LPTune** | **19/28** | **67.9%** | 493,489 | 25,973 | 130 | 1h 24m 32s | **30.7%** |
+| **All** | **Native** | **63/100** | **63.0%** | **1,237,468** | **19,642** | **486** | **4h 02m 53s** | — |
+| **All** | **LPTune** | **64/100** | **64.0%** | **779,020** | **12,172** | **422** | **2h 20m 45s** | **37.0%** |
+
+The [100 matched evaluations](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv) cover 28 GitHub issues at strength 1.0. Each system had one attempt per issue and reasoning effort. Passing required the automated issue tests to pass.
+
+Token savings compare total output at the same effort, including reasoning, tool calls and failed attempts. Tokens per success divide that total by the number of passes. Time includes prompt processing, generation and tool execution, excluding grading. One interrupted Native Off run counts as incomplete and contributes its recorded tokens and time.
+
+#### Output per task when both runs passed
+
+The [47 selected Qwen3.8-27B pairs](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient/blob/main/evaluation.csv) cover 15 GitHub issues from seven repositories selected after evaluation. Each pair used the same issue, reasoning effort, coding harness and tests. Average output fell from **8,774 to 5,084 tokens per successful task**.
+
+| Thinking | Matched successes | Native tokens/task | LPTune tokens/task | Savings |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 7 | 1,916 | 554 | 71.1% |
+| Low | 13 | 2,836 | 1,897 | 33.1% |
+| Medium | 12 | 1,983 | 1,749 | 11.8% |
+| XHigh | 15 | 22,554 | 12,627 | 44.0% |
+| **Overall** | **47** | **8,774** | **5,084** | **42.1%** |
+
+Each pair has equal weight. Savings use unrounded counts from every assistant turn, including tool calls. Because both runs passed in every selected pair, these figures measure output length only. Overall pass rates and caching speedups cannot be inferred from this subset.
 
 ## Get started
 

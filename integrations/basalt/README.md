@@ -1,25 +1,24 @@
 # LPTune for Basalt
 
-LPTune runs Qwen4-35B-A3B through [Basalt](https://github.com/jesdga95/basalt/tree/3cd814327c4cde57ce00bd5ddaaeeae29335cd0c) on a single NVIDIA SM120 GPU. It uses the [published adapter](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient). Model weights stay unchanged.
+LPTune makes one learned edit to live recurrent memory in [Basalt](https://github.com/jesdga95/basalt/tree/3cd814327c4cde57ce00bd5ddaaeeae29335cd0c). The model weights and prompt stay unchanged. Use Python 3.11 or later and one NVIDIA SM120 GPU.
 
-## Qwen3.8-27B
+| Supported model | Server ID | Default pack | Recurrent layers |
+| --- | --- | ---: | ---: |
+| [Qwen4-35B-A3B](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) | `qwen4` | 34.4 GB | 30 |
+| [Qwen3.8-27B](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) | `qwen38` | 21.1 GB | 48 |
 
-Run `lptune serve qwen38 --runtime basalt` for the [Qwen3.8-27B adapter](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient). This selects the 21.1 GB dense Basalt pack and edits 48 recurrent layers once per continuing response. Use `qwen38` as the model alias. Clean prompt checkpoints are on by default. A custom pack can be passed with `-m`.
-
-## Qwen4-35B server
-
-Install or update LPTune with Python 3.11 or later, then start the server.
+## Quick start
 
 ```bash
 pip install -U lptune
-lptune serve basalt
+lptune serve qwen4 --runtime basalt
 ```
 
-To use an existing model pack at half strength, run `lptune serve qwen4 -m /path/to/Qwen4-35B-A3B-NVFP4.basalt --strength 0.5`.
+Replace `qwen4` with `qwen38` to switch models. Use the same server ID in your OpenAI-compatible client at `http://127.0.0.1:8000/v1`. The shortcut `lptune serve basalt` defaults to `qwen4`.
 
-The OpenAI-compatible endpoint is `http://127.0.0.1:8000/v1`. Use model `qwen4`. In chat requests, use `reasoning_effort` values `none`, `low`, `high` or `xhigh`. The default edit strength is 1.0. Set `--strength 0` to bypass the edit. The launcher adds no output cap. Basalt controls the context window and reasoning budget.
+Add `-m /path/to/model.basalt` for an existing pack. Use `--strength 0.5` for half strength or `--strength 0` to bypass the edit. The default is `1.0`. The launcher adds no output cap. Basalt controls the context window and reasoning budget.
 
-The first launch asks before building the engine, downloading the adapter or downloading the 34.4 GB NVFP4 pack. Set `LPTUNE_MODEL_DIR` to search another directory. `LATENTPORT_HOME` controls the private runtime cache. An installed stock Basalt stays in place. The launcher checks for support, then builds a private copy when needed. Use `lptune serve basalt --check` to install and check the runtime separately.
+The first launch asks before building the engine, downloading the adapter or downloading the selected NVFP4 pack. Set `LPTUNE_MODEL_DIR` to search another directory. `LATENTPORT_HOME` controls the private runtime cache. An installed stock Basalt stays in place. The launcher checks for support, then builds a private copy when needed. Use `lptune serve basalt --check` to install and check the runtime separately.
 
 The source build needs Windows or Linux x64, Git, CMake, Ninja, a CUDA 13 toolkit with cuBLAS, and a compatible C++ compiler. On Windows, install the Visual Studio C++ tools and Windows SDK. Basalt sets up its Python environment using uv. The engine decides memory placement. Allow room for host memory and the context in addition to VRAM.
 
@@ -36,7 +35,7 @@ With `--lptune` alone the direct CLI expects `lptune.safetensors` beside the mod
 
 ## Where the edit runs
 
-Qwen4 samples its first token normally. At the first continuation the server edits the active slot's 30 recurrent matrices on the GPU. It does this before verification, outside captured graph replay. It leaves convolution history, attention KV and draft weights untouched. A response that stops after the first token never invokes the edit. Resuming a reply after a thinking-budget split does not apply it again.
+The model samples its first token normally. At the first continuation the server edits the active slot’s recurrent matrices on the GPU. It does this before verification, outside captured graph replay. It leaves convolution history, attention KV and draft weights untouched. A response that stops after the first token never invokes the edit. Resuming a reply after a thinking-budget split does not apply it again.
 
 Prompt caching is enabled with `--lptune`. Basalt restores a matching prompt checkpoint and reads the rest of the history. It never uses the previous response’s edited live state as a new prompt. The server runs one sequence at a time. It samples the first output token normally, then permits speculative decoding once the edit has run. Rebuild older custom binaries with the new patch, including any executable selected with `LPTUNE_BASALT_BIN`.
 

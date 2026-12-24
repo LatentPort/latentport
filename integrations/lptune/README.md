@@ -1,41 +1,79 @@
 # LPTune
 
-## LPTune for Qwen3.8-27B
+**LPTune helps coding agents use fewer output tokens without changing the model’s weights or your prompt.** It works with llama.cpp, vLLM and Basalt.
 
-[Get the Qwen3.8 adapter](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) and use it with llama.cpp, vLLM or Basalt. The learned edit operates once per continuing response on 48 layers of recurrent memory. The prompt and model weights stay unchanged.
+The model reads the prompt and samples the first token normally. If the response continues, LPTune applies one learned edit to the model’s live recurrent memory. The model then generates the rest of the response on its own.
 
-```bash
-pip install -U lptune
-lptune serve qwen38
-```
-
-Use model `qwen38` at `http://127.0.0.1:8000/v1`. Specify `-m /path/to/model.gguf` for a local quantization, `--runtime vllm` for vLLM or `--runtime basalt` for Basalt. Set `--strength 0.5` to halve the edit. The default is 1.0. Prompt caching is enabled by default across compatible model variants and quantizations in all three backends.
-
-## LPTune for Qwen4-35B
-
-**Native performance.** Run [LPTune-Qwen4-35b-Efficient](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) with a learned edit to live internal state. Qwen4’s weights remain unchanged.
+| Supported model | Server ID | Output token savings | Comparison |
+| --- | --- | ---: | --- |
+| [Qwen4-35B-A3B](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) | `qwen4` | **37.0%** | Total across 100 matched evaluations, including failures. LPTune passed 64 and Native passed 63. |
+| [Qwen3.8-27B](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) | `qwen38` | **42.1%** | Average per task across 47 selected pairs where both passed. Output fell from 8,774 to 5,084 tokens. |
 
 ## Quick start
 
-Use Python 3.11+ and a single NVIDIA GPU with enough free memory.
+Use Python 3.11 or later and one supported NVIDIA GPU with room for the model and its context.
 
 ```bash
 pip install -U lptune
 lptune serve qwen4
 ```
 
-LPTune detects your GPU, finds compatible local model files and asks before downloading anything missing. Use any Qwen4-35B model or quantization your backend can load with the Qwen4-35B recurrent architecture. Automatic model downloads are about 28–35 GB, plus GPU memory for the context and workspace. After startup, point an OpenAI-compatible client at `http://127.0.0.1:8000/v1` and use model `qwen4`.
+Replace `qwen4` with `qwen38` to switch models. LPTune detects your GPU, looks for local model files and asks before downloading anything missing. Point your OpenAI-compatible client at `http://127.0.0.1:8000/v1` and use the same server ID.
 
-- **Adjust the edit** with `lptune serve qwen4 --lptune-strength 0.5`. The default is `1.0`. Zero leaves the state unchanged.
-- **Use local files** with `lptune serve qwen4 -m /path/to/model-folder`.
-- **Select vLLM** with `lptune serve vllm` on Linux. It uses the supported local build or a pinned Docker environment with NVIDIA GPU support.
-- **Use [Basalt](https://github.com/LatentPort/latentport/tree/lptune-v1.2.0/integrations/basalt)** with `lptune serve basalt` on a single SM120 GPU. The launcher asks before it builds a private copy from pinned source with Git, CMake, Ninja, CUDA 13 and a host C++ compiler. Use `-m path/to/model.basalt` or let the launcher find or download the 34.4 GB NVFP4 pack.
-- **Configure OpenCode** with `lptune serve qwen4 --opencode`. Select `lptune/qwen4` in OpenCode.
+| To change | Add to the serve command |
+| --- | --- |
+| Runtime | `--runtime llama.cpp`, `--runtime vllm` or `--runtime basalt` |
+| Local model | `-m /path/to/model.gguf`, `-m /path/to/model.basalt` or `-m /path/to/model-folder` |
+| Edit strength | `--strength 0.5` for half strength. The default is `1.0` and `0` bypasses the edit. |
+| OpenCode | `--opencode` to add a local provider without changing your default |
 
-[llama.cpp, vLLM and Basalt setup and troubleshooting](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md)
+**Prompt caching is on by default** in all three backends across compatible model variants and quantizations. Keep the server running and send the full conversation on each turn. The server reuses a matching prompt checkpoint when available and processes the rest of the history before the next edit.
 
-**Prompt caching is on by default** in llama.cpp, vLLM and Basalt since LPTune 1.3.0. It works across compatible Qwen4-35B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
+[Installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) · [Runtime downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0)
 
-The first launch downloads the adapter configuration and weights from Hugging Face when needed. All three backends reuse the same verified adapter cache. Existing self-contained installations keep working offline.
+## Coding results
 
-The default vLLM models use pinned Qwen4 tokenizer code. Serving stays on localhost. Model and runtime downloads are separate from the Python package. The inference servers and base model retain their own licenses.
+Both evaluations used llama.cpp with Q4_K_M on one NVIDIA L40S. **Native** means the same model with LPTune disabled. The two tables measure different outcomes.
+
+### Total output and task completion
+
+**Native performance on Qwen4-35B-A3B.** LPTune passed 64 of 100 evaluations to Native’s 63, using **37.0% fewer output tokens and 42.1% less time**. At Low, both passed 18 of 28 cases and LPTune used **63.8% fewer tokens**.
+
+| Thinking | Model | Passed | Success | Total tokens | Tokens/success | Tool calls | Total time | Token savings |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Off | Native | 8/16 | 50.0% | 57,857 | 7,232 | 132 | 37m 40s | — |
+| Off | **LPTune** | **9/16** | **56.3%** | 38,139 | 4,238 | 119 | 11m 10s | **34.1%** |
+| Low | Native | 18/28 | 64.3% | 152,239 | 8,458 | 106 | 28m 17s | — |
+| Low | **LPTune** | **18/28** | **64.3%** | 55,144 | 3,064 | 76 | 11m 07s | **63.8%** |
+| High | Native | 19/28 | 67.9% | 315,187 | 16,589 | 99 | 53m 46s | — |
+| High | **LPTune** | 18/28 | 64.3% | 192,248 | 10,680 | 97 | 33m 56s | **39.0%** |
+| XHigh | Native | 18/28 | 64.3% | 712,185 | 39,566 | 149 | 2h 03m 11s | — |
+| XHigh | **LPTune** | **19/28** | **67.9%** | 493,489 | 25,973 | 130 | 1h 24m 32s | **30.7%** |
+| **All** | **Native** | **63/100** | **63.0%** | **1,237,468** | **19,642** | **486** | **4h 02m 53s** | — |
+| **All** | **LPTune** | **64/100** | **64.0%** | **779,020** | **12,172** | **422** | **2h 20m 45s** | **37.0%** |
+
+The [100 matched evaluations](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv) cover 28 GitHub issues at strength 1.0. Each system had one attempt per issue and reasoning effort. Passing required the automated issue tests to pass.
+
+Token savings compare total output at the same effort, including reasoning, tool calls and failed attempts. Tokens per success divide that total by the number of passes. Time includes prompt processing, generation and tool execution, excluding grading. One interrupted Native Off run counts as incomplete and contributes its recorded tokens and time.
+
+### Output per task when both runs passed
+
+The [47 selected Qwen3.8-27B pairs](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient/blob/main/evaluation.csv) cover 15 GitHub issues from seven repositories selected after evaluation. Each pair used the same issue, reasoning effort, coding harness and tests. Average output fell from **8,774 to 5,084 tokens per successful task**.
+
+| Thinking | Matched successes | Native tokens/task | LPTune tokens/task | Savings |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 7 | 1,916 | 554 | 71.1% |
+| Low | 13 | 2,836 | 1,897 | 33.1% |
+| Medium | 12 | 1,983 | 1,749 | 11.8% |
+| XHigh | 15 | 22,554 | 12,627 | 44.0% |
+| **Overall** | **47** | **8,774** | **5,084** | **42.1%** |
+
+Each pair has equal weight. Savings use unrounded counts from every assistant turn, including tool calls. Because both runs passed in every selected pair, these figures measure output length only. Overall pass rates and caching speedups cannot be inferred from this subset.
+
+## Runtime requirements
+
+Use any model variant or quantization your backend can load with the matching recurrent architecture. The adapter edits live memory independently of the weight format. Reasoning effort and edit strength are separate controls.
+
+The first launch fetches the selected adapter from Hugging Face when needed. All three backends share a verified adapter cache. Existing self-contained installations keep working offline. The server listens on localhost. The base models and runtimes download separately and retain their own licenses.
+
+vLLM uses Linux with a compatible installation or a pinned Docker environment with NVIDIA GPU support. [Basalt](https://github.com/LatentPort/latentport/tree/main/integrations/basalt) requires a single NVIDIA SM120 GPU and a CUDA 13 build environment.
