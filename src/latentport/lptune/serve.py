@@ -159,9 +159,47 @@ def run(args, command, env):
     return subprocess.call(command, env=env)
 
 
+def draft_options(args, backend, docker=False):
+    method = getattr(args, "spec", None)
+    model = getattr(args, "draft_model", None)
+    count = getattr(args, "draft_tokens", None)
+    if not method:
+        if model is not None or count is not None:
+            raise ValueError("--draft-model and --draft-tokens require --spec")
+        return []
+    if backend not in ("llama.cpp", "vllm"):
+        raise ValueError("--spec is available with llama.cpp and vLLM")
+    if count is None:
+        count = 7 if method == "dflash2" else 1
+    if count <= 0:
+        raise ValueError("--draft-tokens must be positive")
+    if method == "dflash2" and not model:
+        raise ValueError("--spec dflash2 requires --draft-model")
+    path = Path(model).expanduser().resolve() if model else None
+    if backend == "llama.cpp":
+        flags = ["--spec-type", "draft-" + method, "--spec-draft-n-max", str(count)]
+        if path:
+            if not path.is_file() or path.suffix.lower() != ".gguf":
+                raise ValueError("llama.cpp requires a matching draft GGUF file")
+            flags += ["--spec-draft-model", str(path)]
+        return flags
+    cfg = {"method": "dflash" if method == "dflash2" else "mtp", "num_speculative_tokens": count}
+    if path:
+        if not (path / "config.json").is_file() or (docker and any(c in str(path) for c in ":,")):
+            raise ValueError("Use a local vLLM draft directory containing config.json")
+        cfg["model"] = "/opt/draft" if docker else str(path)
+    return ["--speculative-config", json.dumps(cfg)]
+
+
 def cpp(args, gpu, system, env):
     dense = getattr(args,"dense",False)
-    server = assets.SERVERS[system]
+    speculation = draft_options(args, "llama.cpp")
+    override = getattr(args, "llama_server", None) or env.get("LPTUNE_LLAMA_BIN")
+    external = Path(override).expanduser().resolve() if override else None
+    if external and not external.is_file():
+        raise ValueError("Missing LPTune llama-server executable")
+    servers = assets.SPEC_SERVERS if speculation else assets.SERVERS
+    server = None if external else servers[system]
     libs = cuda_assets(system)
     plan = None if args.check else assets.model_plan(assets.discover(args.model,gpu["free"]*2**20, dense=dense))
     missing = plan[1] if plan else []
@@ -171,14 +209,18 @@ def cpp(args, gpu, system, env):
         print("Model:",plan[0],model or "(local)")
     if args.dry_run:
         print("CUDA runtime:", "automatic setup" if libs else "installed")
+        if speculation:
+            print("Speculation:", *speculation)
         return 0
     if plan and missing and gpu["free"]*2**20 < assets.model_bytes(plan):
         raise RuntimeError(f"The model files require {assets.model_bytes(plan)/1e9:.1f} GB plus context and workspace. "
                            "Use -m with a smaller compatible quant or free GPU memory. Run with --check to test the runtime alone.")
-    server, adapter = assets.prepare_runtime(server, assets.BUNDLED_SERVERS[system], args.yes, model, libs, dense=dense)
+    previous = None if speculation else assets.BUNDLED_SERVERS[system]
+    server, adapter = assets.prepare_runtime(server, previous, args.yes, model, libs, dense=dense)
     with tempfile.TemporaryDirectory(dir=assets.cache(),prefix="llama-") as folder:
         root = Path(folder)
-        assets.unpack(server,root)
+        if server:
+            assets.unpack(server,root)
         assets.stage_adapter(adapter, root/"cache"/"lptune"/(bundle.DENSE_DIGEST if dense else assets.DIGEST), dense=dense)
         for lib in libs:
             assets.unpack(lib,root/"cuda",libraries=True)
@@ -186,22 +228,25 @@ def cpp(args, gpu, system, env):
             key = "PATH" if system=="Windows" else "LD_LIBRARY_PATH"
             env[key] = os.pathsep.join(filter(None,(str(root/"cuda"),env.get(key))))
         env["LATENTPORT_HOME"] = str(root/"cache")
-        exe = root/("llama-server.exe" if system=="Windows" else "llama-server")
+        exe = external or root/("llama-server.exe" if system=="Windows" else "llama-server")
         command = [str(exe),"--lptune",bundle.DENSE if dense else ADAPTER,"--lptune-strength",str(args.strength)]
         test = subprocess.run(command+["--help"], env=env, capture_output=True, timeout=60)
         if test.returncode or b"--lptune-strength" not in test.stdout:
             detail = test.stderr.decode(errors="replace").strip()[-350:]
             hint = "Check Visual C++ x64 runtime." if system=="Windows" else "Check OpenSSL 3, libgomp and your NVIDIA driver."
             raise RuntimeError(f"Server could not start ({test.returncode}). {hint} {detail}")
+        if speculation and b"LPTune speculation:" not in test.stdout:
+            raise RuntimeError("Rebuild llama-server with the LPTune speculative patch")
         if args.check:
             print("Verified llama.cpp, the adapter and strength support. No model loaded.")
             return 0
         first = assets.obtain(plan)
         command += ["-m",str(first),"-ngl","99","--lazy-mode","off","--load-mode","none",
-                    "--fit","on","--override-tensor",".*=CUDA0","-np","1","-b","512","-ub","512",
+                    "--fit","on",*([] if speculation else ["--override-tensor",".*=CUDA0"]),
+                    "-np","1","-b","512","-ub","512",
                     "--jinja","--cache-ram","0",
                     "--host","127.0.0.1","--port",str(args.port),"--alias","qwen38" if dense else "qwen4"]
-        return run(args,command+getattr(args,"extra",[]),env)
+        return run(args,command+speculation+getattr(args,"extra",[]),env)
 
 
 def local_vllm():
@@ -224,8 +269,33 @@ def vllm_args(port, strength, container, model=NV_MODEL, revision=None, *, dense
             "--host","0.0.0.0" if container else "127.0.0.1","--port",str(8000 if container else port)]
 
 
+def stage_spec_plugin(root):
+    """Stage the current worker instead of downloading an older plugin wheel."""
+    here = Path(__file__).resolve().parent
+    worker = here / "_vllm"
+    if worker.is_dir():
+        # The standalone wheel uses package-relative imports.
+        package = root / "lptune"
+        target = package / "_vllm"
+        package.mkdir()
+        (package / "__init__.py").touch()
+        entry = "lptune._vllm.cli"
+    else:
+        worker = here.parents[2] / "integrations" / "lptune-vllm" / "lptune_vllm"
+        if not (worker / "worker.py").is_file():
+            raise RuntimeError("Install the matching standalone lptune wheel for speculative vLLM serving")
+        package = target = root / "lptune_vllm"
+        entry = "lptune_vllm.cli"
+    target.mkdir()
+    for path in worker.glob("*.py"):
+        shutil.copyfile(path, target / path.name)
+    shutil.copyfile(here / "bundle.py", package / "bundle.py")
+    return entry, package / "adapter"
+
+
 def vllm(args, gpu, env):
     docker = not local_vllm()
+    speculation = draft_options(args, "vllm", docker)
     print("Using the pinned vLLM Docker image." if docker else "Using your installed vLLM.")
     dense = getattr(args,"dense",False)
     model = args.model or (bundle.DENSE_NV if dense else NV_MODEL)
@@ -242,6 +312,8 @@ def vllm(args, gpu, env):
     revision = {NV_MODEL:NV_REV, BASE:REVISION, bundle.DENSE_BASE:bundle.DENSE_REVISION, bundle.DENSE_NV:bundle.DENSE_NV_REVISION}.get(model)
     print("Model:",local or model)
     if args.dry_run:
+        if speculation:
+            print("Speculation:", *speculation)
         return 0
     pull = False
     if docker:
@@ -252,12 +324,17 @@ def vllm(args, gpu, env):
         confirm_model(str(local or model),revision,args.yes,docker=pull)
     elif pull:
         assets.confirm("The runtime check needs the pinned vLLM Docker image.",args.yes)
-    plugin, adapter = assets.prepare_runtime(assets.PLUGIN, assets.BUNDLED_PLUGIN, args.yes, dense=dense)
+    plugin, adapter = assets.prepare_runtime(None if speculation else assets.PLUGIN,
+                                             assets.BUNDLED_PLUGIN, args.yes, dense=dense)
     with tempfile.TemporaryDirectory(dir=assets.cache(),prefix="vllm-") as folder:
         root = Path(folder)
-        assets.unpack(plugin,root)
-        assets.stage_adapter(adapter, root/"lptune_vllm"/"adapter", dense=dense)
-        flags = vllm_args(args.port,args.strength,docker,model,revision,dense=dense)
+        if speculation:
+            entry, destination = stage_spec_plugin(root)
+        else:
+            assets.unpack(plugin,root)
+            entry, destination = "lptune_vllm.cli", root/"lptune_vllm"/"adapter"
+        assets.stage_adapter(adapter, destination, dense=dense)
+        flags = vllm_args(args.port,args.strength,docker,model,revision,dense=dense) + speculation
         if docker:
             if local:
                 mount = f"{local}:{model}:ro"
@@ -270,6 +347,8 @@ def vllm(args, gpu, env):
                     "-v",f"{root}:/opt/lptune:ro","-v",mount,
                     "-e","HOME=/tmp","-e","HF_HOME=/tmp/hf","-e","PYTHONPATH=/opt/lptune",
                     "-e","VLLM_NO_USAGE_STATS=1","--entrypoint","python3",VLLM_BASE]
+            if speculation and args.draft_model:
+                base[2:2] = ["-v", str(Path(args.draft_model).expanduser().resolve()) + ":/opt/draft:ro"]
         else:
             base = [sys.executable]
             env["PYTHONPATH"] = os.pathsep.join(filter(None,(str(root),env.get("PYTHONPATH"))))
@@ -281,15 +360,20 @@ def vllm(args, gpu, env):
                 base[2:2] = ["-e", "LPTUNE_PROFILE=qwen38"]
         env["LPTUNE_LAUNCH_CONFIRMED"]="1"
         if args.check:
-            return subprocess.call(base+["-m","lptune_vllm.cli","doctor"],env=env)
+            return subprocess.call(base+["-m",entry,"doctor"],env=env)
         if revision and not dense:
             print("Using pinned Qwen4 tokenizer code.",flush=True)
-        return run(args,base+["-m","vllm.entrypoints.cli.main",*flags],env)
+        module = [entry,"run","vllm"] if speculation else ["vllm.entrypoints.cli.main"]
+        return run(args,base+["-m",*module,*flags],env)
 
 
 def add_arguments(parser):
     parser.add_argument("target",choices=["qwen4","qwen38","llama.cpp","vllm","basalt"],help="qwen4 or qwen38 selects a compatible backend")
     parser.add_argument("--runtime",choices=["llama.cpp","vllm","basalt"],help="select a specific backend")
+    parser.add_argument("--spec", choices=["dflash2", "mtp"], help="opt in to speculative decoding")
+    parser.add_argument("--draft-model", help="matching local draft GGUF or vLLM model directory")
+    parser.add_argument("--draft-tokens", type=int, help="maximum proposals (DFlash2 7, MTP 1)")
+    parser.add_argument("--llama-server", help="path to a locally built LPTune llama-server")
     parser.add_argument("--model","-m",help="Qwen4-35B or Qwen3.8-27B GGUF file, .basalt pack, model directory or vLLM Hub ID")
     parser.add_argument("--lptune-strength","--strength",dest="strength",type=validate_strength,default=1.0)
     parser.add_argument("--port",type=int,default=8000)
@@ -325,6 +409,10 @@ def serve(args):
                  and not args.model.lower().endswith(".gguf"))):
             requested="vllm"
     gpu,backend = choose(gpus(),system,requested)
+    if backend == "basalt":
+        draft_options(args, backend)
+    if backend != "llama.cpp" and getattr(args, "llama_server", None):
+        raise ValueError("--llama-server requires the llama.cpp runtime")
     print(f"{gpu['name']}: {gpu['free']/1024:.1f} GiB free of {gpu['total']/1024:.1f} GiB. Selected {backend}.",flush=True)
     env = dict(os.environ,CUDA_VISIBLE_DEVICES=gpu["uuid"])
     if backend == "basalt":

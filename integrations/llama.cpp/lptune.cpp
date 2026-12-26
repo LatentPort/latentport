@@ -146,8 +146,10 @@ llama_memory_recurrent * recurrent(llama_context * ctx) {
     auto * hybrid = dynamic_cast<llama_memory_hybrid *>(llama_get_memory(ctx));
     require(hybrid!=nullptr,"requires hybrid memory");
     auto * r = hybrid->get_mem_recr();
-    require(r && r->size==1 && !r->n_rs_seq && !r->rs_replay && r->s_l.size()>=(size_t) active->layers,
-            "requires one sequence without rollback or replay");
+    // The pinned Qwen replay path has one committed GDN plane. Snapshot
+    // rollback uses a different layout and is deliberately excluded.
+    require(r && r->size==1 && (r->n_rs_seq == 0 || r->rs_replay) &&
+            r->s_l.size()>=(size_t) active->layers, "requires one committed recurrent state plane");
     return r;
 }
 }
@@ -159,6 +161,7 @@ void arguments(int & argc, char ** argv) {
         std::string arg(argv[i]);
         if (arg=="--help" || arg=="-h") {
             fprintf(stdout,"  --lptune [ID|DIR]    Enable LPTune on Qwen4-35B or Qwen3.8-27B. One GPU, one slot.\n");
+            fprintf(stdout,"  LPTune speculation: --spec-type draft-mtp or draft-dflash2 with a matching draft.\n");
         }
         if (arg=="--help" || arg=="-h") {
             fprintf(stdout,"  --lptune-strength N    Scale the edit (default 1.0, zero disables it).\n");
@@ -192,9 +195,23 @@ void arguments(int & argc, char ** argv) {
 void configure(common_params & p, bool instance) {
     if (!enabled()) { return; }
     require(instance && p.n_parallel<=1 && p.slot_save_path.empty() && !p.ctx_shift &&
-            p.lora_adapters.empty() && !p.speculative.has_dft() && !p.speculative.has_synth() &&
-            p.speculative.types==std::vector<common_speculative_type>{COMMON_SPECULATIVE_TYPE_NONE},
-            "requires one model without parallel slots, state restore, context shift, LoRA or speculation");
+            p.lora_adapters.empty() && !p.speculative.has_synth(),
+            "requires one model slot without state restore, context shift, LoRA or synthetic acceptance");
+    auto & spec = p.speculative;
+    // --spec-type appends to the default NONE entry in this revision.
+    auto type = COMMON_SPECULATIVE_TYPE_NONE;
+    for (const auto t : spec.types) {
+        if (t == COMMON_SPECULATIVE_TYPE_NONE) continue;
+        require(type == COMMON_SPECULATIVE_TYPE_NONE &&
+                (t == COMMON_SPECULATIVE_TYPE_DRAFT_MTP || t == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2),
+                "choose one speculative method: draft-mtp or draft-dflash2");
+        type = t;
+    }
+    require(type != COMMON_SPECULATIVE_TYPE_NONE || !spec.has_dft(), "unexpected draft model");
+    require(type != COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2 || spec.has_dft(),
+            "draft-dflash2 requires a matching --spec-draft-model GGUF");
+    require(type == COMMON_SPECULATIVE_TYPE_NONE || spec.draft.n_max > 0,
+            "speculation requires a positive --spec-draft-n-max");
     p.n_parallel=1;
     // Reuse only clean, in-slot prefill checkpoints. Do not persist a generated
     // state in the external prompt store or move non-contiguous token chunks.
@@ -254,6 +271,8 @@ void apply(llama_context * ctx,int seq) {
     auto *r = recurrent(ctx);
     require(prepared && seq==0 && r->used==1 && r->cells.at(0).tail==0 &&
             r->cells.at(0).has_seq_id(0) && r->cells.at(0).pos>=0,"wrong recurrent owner");
+    require(r->cells.at(0).rs_pend == 0 && r->rs_idx.at(0) == 0,
+            "prompt state has pending replay or rollback at the LPTune edit");
     float * live[48];
     int j=0;
     for (int i=0;i<active->layers;i++) if (i%4!=3) { live[j++]=(float*)r->s_l.at(i)->data; }

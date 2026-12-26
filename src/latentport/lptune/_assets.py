@@ -69,6 +69,13 @@ SERVERS = {
     "Linux": Asset(RUNTIME + "lptune-runtime-linux-sm89.tar.gz",
                    66967654, "f2b46c6f9280a10eb06451ee7eb3815d19f234686b640f8cd99e2db2c7c224f7"),
 }
+SPEC_RUNTIME = "https://github.com/LatentPort/latentport/releases/download/lptune-v1.5.0b1/"
+SPEC_SERVERS = {
+    "Windows": Asset(SPEC_RUNTIME + "lptune-runtime-windows-sm120.zip",
+                     61830257, "2a264839f1f8f9db7e74d26255815cc1155d3d63dde4188b2d1c11959bececc0"),
+    "Linux": Asset(SPEC_RUNTIME + "lptune-runtime-linux-sm89.tar.gz",
+                     64034808, "a7162a262b4941d9cbaa03aa56db6ee4cd17dc30273a1867e54d1b68ec043b7f"),
+}
 PLUGIN = Asset(RUNTIME + "lptune_vllm-1.4.0-py3-none-any.whl", 17361,
                "b37583db6bd25cfaceebe1fad75a7c1ac4eb2c441aab2c0f7e75deb133a3fe1d")
 LIBS = {
@@ -181,9 +188,11 @@ def prepare(assets, yes, extra=""):
 
 
 def prepare_runtime(runtime, previous, yes, extra="", libs=(), *, dense=False):
-    """Keep verified all-in-one installations usable, including offline."""
+    """A locally built backend needs only the adapter and any missing CUDA libraries."""
+    cache().mkdir(parents=True, exist_ok=True)
     reader = resolve_dense if dense else resolve
-    if (not dense and os.getenv("HF_HUB_OFFLINE", "").upper() in ("1", "ON", "TRUE", "YES")
+    if (runtime is not None and previous is not None and not dense
+            and os.getenv("HF_HUB_OFFLINE", "").upper() in ("1", "ON", "TRUE", "YES")
             and not valid(artifact(runtime), runtime) and valid(artifact(previous), previous)):
         print("Offline legacy runtime selected. Update online to enable prompt caching.")
         prepare([previous, *libs], yes, extra)
@@ -193,7 +202,7 @@ def prepare_runtime(runtime, previous, yes, extra="", libs=(), *, dense=False):
     except FileNotFoundError:
         adapter = None
         extra = "\n  ".join(x for x in (extra, "LPTune adapter from Hugging Face (152.2 MB)" if dense else "LPTune adapter from Hugging Face (63.4 MB)") if x)
-    prepare([runtime, *libs], yes, extra)
+    prepare([runtime, *libs] if runtime is not None else libs, yes, extra)
     return runtime, adapter if adapter is not None else reader()
 
 
@@ -420,5 +429,5 @@ def unpack(asset, destination, *, libraries=False):
                         copy(member.name, stream)
     if asset in BUNDLED_SERVERS.values():
         inspect_bundle(destination/"cache"/"lptune"/DIGEST)
-    if asset in (SERVERS["Linux"], BUNDLED_SERVERS["Linux"]):
+    if asset in (SERVERS["Linux"], SPEC_SERVERS["Linux"], BUNDLED_SERVERS["Linux"]):
         (destination/"llama-server").chmod(0o700)

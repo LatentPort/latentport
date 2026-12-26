@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM python:3.12-alpine AS adapter
-ADD --checksum=sha256:b37583db6bd25cfaceebe1fad75a7c1ac4eb2c441aab2c0f7e75deb133a3fe1d https://github.com/LatentPort/latentport/releases/download/lptune-v1.4.0/lptune_vllm-1.4.0-py3-none-any.whl /tmp/plugin.whl
+ADD --checksum=sha256:25b96d94d322652e81872ef6288c5ca06a8748cbd4335065b062def78c75a99b https://github.com/LatentPort/latentport/releases/download/lptune-v1.5.0b1/lptune_vllm-1.5.0b1-py3-none-any.whl /tmp/plugin.whl
 ADD --checksum=sha256:314cc44fb2488398b748f3ed39b0fedf724af279f1cab84664f9bae8fc63068c https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/6d6c4c3e0e1664a34ddaf2d0c092ecdb3f66128b/config.json /plugin/lptune_vllm/adapter/lptune.json
 ADD --checksum=sha256:8614f0cfdfc876b8bc3d4d9bb8e64223b96bce10ad52cf31ecadc74b2280c6b8 https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/6d6c4c3e0e1664a34ddaf2d0c092ecdb3f66128b/lptune.safetensors /plugin/lptune_vllm/adapter/lptune.safetensors
 RUN python3 -m zipfile -e /tmp/plugin.whl /plugin && \

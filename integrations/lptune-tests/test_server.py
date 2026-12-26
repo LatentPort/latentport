@@ -15,6 +15,17 @@ def test_server_usage():
     result=server("--lptune","--help")
     assert result.returncode==0 and "--lptune [ID|DIR]" in result.stdout
     assert "Qwen4-35B" in result.stdout and "Qwen3.8-27B" in result.stdout
+    assert "LPTune speculation:" in result.stdout
+
+
+@pytest.mark.parametrize("method, reason", [
+    ("draft-dflash2", "requires a matching"),
+    ("ngram-mod", "choose one speculative method"),
+    ("draft-mtp,draft-dflash2", "choose one speculative method"),
+])
+def test_unsupported_speculation(method, reason):
+    result = server("-m", "unused.gguf", "--lptune=id", "--spec-type", method)
+    assert result.returncode and reason in result.stderr + result.stdout
 
 
 @pytest.mark.parametrize("args,reason",[(["--lptune="],"expected adapter"),

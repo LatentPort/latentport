@@ -14,6 +14,24 @@ NVFP4 = "nvidia/Qwen4-35B-A3B-NVFP4"
 REVISIONS = {DENSE_BASE: DENSE_REVISION, DENSE_NV: DENSE_NV_REVISION, BASE: REVISION, NVFP4: "00b1f612ea8c24739c2fc38d010d92ce54349e22"}
 
 
+def speculative_args(raw):
+    """Normalize the public DFlash2 spelling to vLLM's checkpoint-selected method."""
+    cfg = json.loads(raw)
+    if not isinstance(cfg, dict) or cfg.get("method") not in ("mtp", "dflash", "dflash2"):
+        raise ValueError("LPTune supports only MTP and DFlash2 speculation")
+    if cfg["method"] != "mtp":
+        if not isinstance(cfg.get("model"), str) or not cfg["model"].strip():
+            raise ValueError("DFlash2 requires a matching draft model")
+        cfg["method"] = "dflash"
+    n = cfg.get("num_speculative_tokens")
+    if type(n) is not int or n <= 0:
+        raise ValueError("Specify a positive integer num_speculative_tokens")
+    if (cfg.get("rejection_sample_method") == "synthetic" or cfg.get("enable_adaptive_verification")
+            or cfg.get("prefill_context_kv_only") or cfg.get("draft_tensor_parallel_size", 1) != 1):
+        raise ValueError("LPTune requires single-GPU, non-synthetic, fixed-budget verification")
+    return ["--speculative-config", json.dumps(cfg)]
+
+
 def build_args(args, version):
     flags=[v.split("=",1)[0].replace("_","-") for v in args]
     if "--lptune" not in flags:
@@ -25,10 +43,11 @@ def build_args(args, version):
     revision = REVISIONS.get(args[1]) if not Path(args[1]).exists() else None
     if version not in VERSIONS:
         raise ValueError(f"vLLM {version} is unsupported. Use the pinned Qwen4 LPTune image.")
-    for flag in ("--lptune","--lptune-strength","--additional-config","--revision","--tokenizer-revision"):
+    for flag in ("--lptune","--lptune-strength","--additional-config","--revision","--tokenizer-revision",
+                 "--speculative-config"):
         if flags.count(flag)>1:
             raise ValueError("Duplicate "+flag)
-    bad={"--worker-cls","--worker-extension-cls","--scheduler-cls","--async-scheduling","--speculative-config",
+    bad={"--worker-cls","--worker-extension-cls","--scheduler-cls","--async-scheduling",
          "--enable-lora","--hf-overrides","--model-impl","--config",
          "--model","--no-enforce-eager","--kv-transfer-config"}
     if bad.intersection(flags):
@@ -37,12 +56,17 @@ def build_args(args, version):
     parser.add_argument("--lptune",required=True,nargs="?",const=ADAPTER)
     parser.add_argument("--lptune-strength", "--lptune_strength", default=1.0)
     parser.add_argument("--additional-config","--additional_config",default="{}")
+    parser.add_argument("--speculative-config","--speculative_config")
     parser.add_argument("--revision",default=revision)
     parser.add_argument("--tokenizer-revision","--tokenizer_revision")
     for name,short in (("tensor-parallel-size","-tp"),("pipeline-parallel-size","-pp"),
                        ("data-parallel-size","-dp"),("max-num-seqs",None)):
         parser.add_argument(*(["--"+name,"--"+name.replace("-","_")]+([short] if short else [])),type=int,default=1)
     opt,rest=parser.parse_known_args(args)
+    if opt.speculative_config is not None:
+        rest += speculative_args(opt.speculative_config)
+        if "--no-async-scheduling" not in flags:
+            rest.append("--no-async-scheduling")
     if opt.tokenizer_revision is None and "--tokenizer" not in flags:
         opt.tokenizer_revision = opt.revision
     if (opt.tensor_parallel_size,opt.pipeline_parallel_size,opt.data_parallel_size,opt.max_num_seqs)!=(1,1,1,1):
@@ -91,15 +115,27 @@ def build_args(args, version):
         if "--enable-prefix-caching" not in flags:
             rest.append("--enable-prefix-caching")
         rest += ["--scheduler-cls", __package__+".scheduler.LPTuneScheduler"]
-        if "--no-async-scheduling" not in flags:
+        if "--no-async-scheduling" not in rest:
             rest.append("--no-async-scheduling")
-    for name in ("--enforce-eager","--enable-auto-tool-choice"):
-        if name not in flags:
-            rest.append(name)
+    if "--enforce-eager" not in flags:
+        rest.append("--enforce-eager")
+    if "--skip-tokenizer-init" in flags:
+        return rest
+    if "--enable-auto-tool-choice" not in flags:
+        rest.append("--enable-auto-tool-choice")
     for flag in ("--tool-call-parser","--reasoning-parser"):
         if flag not in flags:
             rest += [flag, ("qwen3_coder" if flag == "--tool-call-parser" else "qwen3") if dense else "qwen4"]
     return rest
+
+
+def configure_target(argv):
+    if "--speculative-config" in argv and "--additional-config" in argv:
+        spec = json.loads(argv[argv.index("--speculative-config")+1])
+        config = json.loads(argv[argv.index("--additional-config")+1])
+        if spec.get("method") == "dflash" and config.get("lptune", {}).get("sha256") == DIGEST:
+            from .qwen4 import register_config
+            register_config()
 
 
 def register():
@@ -124,6 +160,7 @@ def register():
         raise SystemExit(f"LPTune startup failed. {exc}") from exc
     os.environ["VLLM_USE_RUST_FRONTEND"]="0"
     sys.argv[1:] = argv
+    configure_target(argv)
     print(f"Selected LPTune. Single sequence, eager execution, isolated decode state.",
           file=sys.stderr, flush=True)
 
@@ -137,7 +174,14 @@ def main():
         print(json.dumps(dict(vllm=v,compatible=v in VERSIONS,adapter=DENSE if dense else ADAPTER,sha256=DENSE_DIGEST if dense else DIGEST)))
         raise SystemExit(int(v not in VERSIONS))
     if argv[:2]==["run","vllm"]:
-        os.execv(sys.executable,[sys.executable,"-m","vllm.entrypoints.cli.main",*argv[2:]])
+        # The private launcher stages source files without entry-point metadata.
+        # Consume --lptune here, before vLLM discovers any installed plugins.
+        args = build_args(argv[2:], md.version("vllm"))
+        os.environ["VLLM_USE_RUST_FRONTEND"]="0"
+        sys.argv = ["vllm", *args]
+        configure_target(args)
+        from vllm.entrypoints.cli.main import main as serve
+        return serve()
     raise SystemExit("Usage: lptune doctor | run vllm serve MODEL [--lptune ID]")
 
 

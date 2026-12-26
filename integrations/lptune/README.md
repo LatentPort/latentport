@@ -18,7 +18,7 @@ LPTune works with llama.cpp, vLLM and Basalt.
 Use Python 3.11 or later and one supported NVIDIA GPU with room for the model and its context.
 
 ```bash
-pip install -U lptune
+python -m pip install "lptune==1.5.0b1"
 lptune serve qwen4
 ```
 
@@ -27,13 +27,18 @@ Replace `qwen4` with `qwen38` to switch models. LPTune detects your GPU, looks f
 | To change | Add to the serve command |
 | --- | --- |
 | Runtime | `--runtime llama.cpp`, `--runtime vllm` or `--runtime basalt` |
+| Speculative decoding (preview) | `--spec mtp` or `--spec dflash2 --draft-model PATH` on llama.cpp and vLLM. Set the proposal limit with `--draft-tokens N`. |
 | Local model | `-m /path/to/model.gguf`, `-m /path/to/model.basalt` or `-m /path/to/model-folder` |
 | Edit strength | `--strength 0.5` for half strength. The default is `1.0` and `0` bypasses the edit. |
 | OpenCode | `--opencode` to add a local provider without changing your default |
 
+**1.5.0b1 is a preview.** For Qwen4 with embedded MTP weights, try `lptune serve qwen4 --runtime llama.cpp -m target.gguf --spec mtp`. For DFlash2, replace `--spec mtp` with `--spec dflash2 --draft-model draft.gguf`. The launcher selects the matching server. Linux vLLM uses the pinned runtime and a local draft directory.
+
+The preview has generated text with real Qwen4 weights on llama.cpp. The vLLM GPU checks used synthetic weights and the real adapter. Full-weight vLLM results, Qwen3.8 speculation and speed gains remain unverified. The coding results below predate this preview.
+
 **Prompt caching is on by default** in all three backends across compatible model variants and quantizations. Keep the server running and send the full conversation on each turn. The server reuses a matching prompt checkpoint when available and processes the rest of the history before the next edit.
 
-[Installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) · [Runtime downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0)
+[Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.5.0b1/docs/lptune/README.md) · [Runtime downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.5.0b1)
 
 ## Coding results
 

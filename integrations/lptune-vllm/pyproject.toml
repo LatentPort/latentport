@@ -4,9 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lptune-vllm"
-version = "1.4.0"
+version = "1.5.0b1"
 requires-python = ">=3.11"
-description = "Opt-in LPTune-Qwen4-35b-Efficient post-prefill recurrent edits for pinned vLLM Qwen4"
+description = "Opt-in LPTune state edits and experimental MTP and DFlash2 decoding for pinned vLLM"
+readme = {text = "Standalone worker for vLLM 0.1.dev26393+gf247de72b. Install in a separate environment from the lptune launcher. See the [setup and validation notes](https://github.com/LatentPort/latentport/blob/lptune-v1.5.0b1/docs/lptune/README.md#speculative-decoding-preview).", content-type = "text/markdown"}
 license = "Apache-2.0"
 dependencies = []
 

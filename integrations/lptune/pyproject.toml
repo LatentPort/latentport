@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lptune"
-version = "1.4.2"
+version = "1.5.0b1"
 requires-python = ">=3.11"
 description = "Reduce output tokens with a learned edit to live model state in llama.cpp, vLLM or Basalt"
 readme = "README.md"
@@ -23,7 +23,7 @@ lptune = "lptune._vllm.cli:register"
 [project.urls]
 Homepage = "https://latentport.com"
 Repository = "https://github.com/LatentPort/latentport"
-Documentation = "https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md"
+Documentation = "https://github.com/LatentPort/latentport/blob/lptune-v1.5.0b1/docs/lptune/README.md"
 
 [tool.setuptools.package-data]
 lptune = ["basalt.patch", "basalt.LICENSE"]

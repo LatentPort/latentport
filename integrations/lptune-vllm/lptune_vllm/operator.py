@@ -26,7 +26,7 @@ def state_views(context, groups, dense=False):
     return [views[k] for k in (DENSE_LAYERS if dense else LAYERS)]
 
 
-def first_decode(batch, states, edited):
+def first_decode(batch, states, edited, max_drafts=0):
     if batch.num_reqs!=1:
         raise RuntimeError("Single sequence only")
     req=batch.req_ids[0]
@@ -35,11 +35,35 @@ def first_decode(batch, states, edited):
     prompt=int(states.prompt_len.np[i])
     done=int(states.num_computed_tokens_np[i])
     if done<prompt:return False
-    if done!=prompt or int(batch.num_scheduled_tokens[0])!=1 or int(states.prefill_len.np[i])!=prompt:
-        raise RuntimeError("Unsupported resume or speculative decode")
+    if done!=prompt or int(states.prefill_len.np[i])!=prompt:
+        raise RuntimeError("Unsupported resume or missed prompt boundary")
+    # A verification batch consumes the first real output token followed
+    # by zero or more proposals. There must be exactly one real token.
+    counts = getattr(batch, "num_draft_tokens_per_req", None)
+    drafts = 0 if counts is None else int(counts[0])
+    if (not 0 <= drafts <= max_drafts or int(batch.num_scheduled_tokens[0]) != drafts + 1
+            or int(getattr(batch, "num_draft_tokens", 0)) != drafts):
+        raise RuntimeError("Invalid first LPTune verification batch")
     if int(states.num_computed_tokens.gpu[i].item())!=prompt:
         raise RuntimeError("Computed token count differs from host scheduler")
     return True
+
+
+def live_column(batch, states, model_state, cache, max_drafts):
+    """Locate the committed prompt source before vLLM's fused state migration."""
+    i = int(batch.idx_mapping_np[0])
+    if max_drafts and int(model_state.num_accepted_tokens_gpu[i].item()) != 1:
+        raise RuntimeError("Unexpected speculative offset at the prompt boundary")
+    if not cache.enable_prefix_caching:
+        return 0
+    column = int(model_state._mamba_state_idx_gpu[i].item())
+    last = int(states.prompt_len.np[i]) - 1
+    # vLLM may pad a one-token cached prompt suffix with placeholder
+    # drafts. The state is held in the column of the padded query end.
+    size = cache.mamba_block_size
+    if not last // size <= column <= (last + max_drafts) // size:
+        raise RuntimeError("LPTune did not find the prompt's final state block")
+    return column
 
 
 class Operator:

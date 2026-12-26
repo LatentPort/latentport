@@ -9,14 +9,14 @@ The model reads the prompt and samples the first token normally. If the response
 | [Qwen4-35B-A3B](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) | `qwen4` | **37.0%** | Total across 100 matched evaluations, including failures. LPTune passed 64 and Native passed 63. |
 | [Qwen3.8-27B](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) | `qwen38` | **42.1%** | Average per task across 47 selected pairs where both passed. Output fell from 8,774 to 5,084 tokens. |
 
-[Runtime downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm) · [Basalt source](../../integrations/basalt)
+[Preview downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.5.0b1) · [llama.cpp source](../../integrations/llama.cpp) · [vLLM source](../../integrations/lptune-vllm) · [Basalt source](../../integrations/basalt)
 
 ## Quick start
 
 Use Python 3.11 or later and one supported NVIDIA GPU with room for the model and its context.
 
 ```bash
-pip install -U lptune
+python -m pip install "lptune==1.5.0b1"
 lptune serve qwen4
 ```
 
@@ -82,6 +82,34 @@ Use the matching Hugging Face model ID, for example `Qwen/Qwen3.8-27B`. For a cu
 
 The shortcut uses pinned tokenizer code for the default Qwen and NVIDIA repositories. Custom models keep their own loading, revision and quantization options. Review custom code before enabling remote code execution. To build a self-contained image with the adapter, run `docker build -f integrations/lptune-vllm/Dockerfile.release -t lptune-vllm integrations/lptune-vllm`. Start it with `docker run --rm --gpus device=0 --shm-size=5g -p 127.0.0.1:8000:8000 lptune-vllm`.
 
+## Speculative decoding preview
+
+Choose one method with `--spec mtp` or `--spec dflash2`. Omit the option for the existing llama.cpp or vLLM behavior. Use one NVIDIA GPU, one active sequence and a target checkpoint that fits alongside its drafter and context. Start with Qwen4-35B-A3B. Qwen3.8-27B speculative generation still needs validation.
+
+Install the preview wheel as shown above. With `--spec`, the launcher downloads and verifies the matching llama.cpp runtime for Windows SM120 or Linux SM89. To use your own build, pass its path with `--llama-server` or set `LPTUNE_LLAMA_BIN`. For a source installation, build the wheel with `python integrations/lptune/stage.py STAGE` and install the wheel in `STAGE/dist`.
+
+```bash
+lptune serve qwen4 --runtime llama.cpp -m target.gguf --spec mtp --draft-tokens 2
+lptune serve qwen4 --runtime llama.cpp -m target.gguf --spec dflash2 --draft-model draft.gguf
+lptune serve qwen4 --runtime vllm -m ./target --spec mtp --draft-tokens 2
+lptune serve qwen4 --runtime vllm -m ./target --spec dflash2 --draft-model ./draft
+```
+
+MTP defaults to one proposal and requires the target's MTP weights. If exported separately, point `--draft-model` to a compatible sidecar. DFlash2 defaults to seven proposals and requires a matching DFlash2 checkpoint. For llama.cpp, use a draft GGUF. For vLLM, use a local model directory with `config.json` and weights. For Qwen4 choose an `attn_mix` draft with a candidate selector. The launcher leaves draft selection and download to you.
+
+For a Qwen4 draft trained on mixed attention inputs, check that the GGUF has `dflash.target_feature_tap=attn_input`. Older conversions can omit it and reduce acceptance. When converting a draft from its original weights, use the pinned llama.cpp converter with `--target-model-dir` pointing to the Qwen4 target directory.
+
+For direct use with the patched llama.cpp server, add `--lptune --spec-type draft-mtp --spec-draft-n-max 2` or `--lptune --spec-type draft-dflash2 --spec-draft-model draft.gguf --spec-draft-n-max 7`. In vLLM `0.1.dev26393+gf247de72b`, install the matching LPTune wheel and use one of these commands.
+
+```bash
+vllm serve Qwen/Qwen4-35B-A3B --lptune --speculative-config '{"method":"mtp","num_speculative_tokens":2}'
+vllm serve Qwen/Qwen4-35B-A3B --lptune --speculative-config '{"method":"dflash","model":"./draft","num_speculative_tokens":7}'
+```
+
+The plugin accepts `dflash2` as an alias for vLLM's `dflash` and checks that the checkpoint resolves to DFlash2. Its Qwen4 extension collects the mixed attention inputs required by the draft. vLLM runs eagerly with synchronous scheduling. ReplaySSM, synthetic acceptance and adaptive verification are unsupported. The draft can propose multiple tokens, but LPTune edits the live target state only once at the first decode step. The saved prompt stays clean. Changing the batch shape or prefix reuse can change greedy output. Measure acceptance and speed for your weights and workload separately from the published coding results.
+
+To exercise the vLLM scheduler with dummy weights, install the standalone worker from `python integrations/lptune-vllm/stage.py WORKER --runtime-only` in a separate pinned environment. Run `python -P integrations/lptune-vllm/check_speculative.py ./target` for MTP and add `--draft ./draft` for DFlash2. The check needs a GPU and the real adapter. It verifies drafting and prefix reuse. It does not measure generation quality.
+
 ## Prompt caching
 
 **Prompt caching is on by default** in llama.cpp, vLLM and Basalt. It works across compatible Qwen4-35B and Qwen3.8-27B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
@@ -92,7 +120,7 @@ The cache contains clean prompt state. The edited decode state belongs to the cu
 - **vLLM** shares eligible prefix blocks. The final prompt block and the generated tail have private cache keys. Check the `vllm:prefix_cache_hits_total` counter on the metrics endpoint. Direct vLLM users can opt out with `--no-enable-prefix-caching`.
 - **Basalt** restores matching prompt checkpoints. It starts speculative decoding after the first token. Live edited state and saved conversations stay out of prompt reuse.
 
-Upgrade with `pip install -U lptune` and restart the server. For manual installations, rebuild from this release or install the matching plugin. Cached model weights and the adapter stay unchanged.
+After installing the preview, restart the server. For manual installations, rebuild from this release or install the matching plugin. Cached model weights and the adapter stay unchanged.
 
 ## Behavior
 
@@ -100,7 +128,7 @@ The three integrations use one active sequence on one GPU. They apply the edit o
 
 ## Building from source
 
-Use a clean checkout of the [release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.4.0). Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
+Use a clean checkout of this revision for speculative decoding. The [older release tag](https://github.com/LatentPort/latentport/tree/lptune-v1.4.0) predates these changes. Install the project locally with its development dependencies and Python `build`. Download `lptune.json` and `lptune.safetensors` into one directory, referred to here as `BUNDLE`. The runtime verifies the manifest and tensor hashes.
 
 - **Linux** · Run `bash integrations/llama.cpp/build-linux.sh BUILD` with CMake, a compatible C++ toolchain, CUDA 13 development headers, OpenSSL development files and Python. Set `CUDA_ARCH` to your device target. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/build/bin/llama-server BUNDLE OUTPUT`.
 - **Windows** · Run `.\integrations\llama.cpp\build-windows.ps1 -BuildFolder BUILD` from an x64 developer shell with Ninja and CUDA 13. Use a supported MSVC toolchain such as 14.44. Run `python integrations/llama.cpp/package.py BUILD/llama BUILD/win/bin/llama-server.exe BUNDLE OUTPUT --launcher BUILD/launcher.exe`.

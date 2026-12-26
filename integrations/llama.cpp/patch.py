@@ -46,6 +46,20 @@ patch(server / "server.cpp", "    if (role_type != SERVER_ROLE_ROUTER && !params
     catch (const std::exception & ex) { SRV_ERR("%s\\n", ex.what()); return false; }
     if (role_type != SERVER_ROLE_ROUTER && !params.service_sock.empty()) {""")
 ctx = server / "server-context.cpp"
+patch(ctx, "        if (!spec && params_base.speculative.has_synth()) {", """        if (lptune::enabled() && !spec && params_base.speculative.need_n_rs_seq() > 0) {
+            SRV_ERR("%s", "LPTune: requested drafter failed to initialize\\n");
+            return false;
+        }
+        if (!spec && params_base.speculative.has_synth()) {""")
+# The Qwen replay kernel defers committing ubatches of 2..n_rs_seq+1
+# tokens. End prefill with a singleton so all prompt state is committed
+# before checkpointing and editing, even on a short cached suffix.
+patch(ctx, "                        // get next token to process", """                        if (lptune::enabled() && llama_n_rs_seq(ctx_tgt) > 0 &&
+                                slot.task->type == SERVER_TASK_TYPE_COMPLETION &&
+                                batch.size() > n_tokens_prev && slot.prompt.n_tokens() + 1 == slot.task->n_tokens()) {
+                            break;
+                        }
+                        // get next token to process""")
 patch(ctx, "        const auto output_limits = server_output_limits(params_base);", """        if (lptune::enabled()) {
             try { lptune::prepare(params_base.model.path); }
             catch (const std::exception & ex) { SRV_ERR("%s\\n", ex.what()); return false; }
