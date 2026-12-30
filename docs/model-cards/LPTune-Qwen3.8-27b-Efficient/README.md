@@ -91,7 +91,9 @@ The evaluation used llama.cpp and Q4_K_M on one NVIDIA L40S. Each pair has equal
 
 These results are for the [Qwen4 adapter](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient). We evaluated Qwen3.8 separately on the GitHub issues above.
 
-**LPTune outperformed Swift on this run, solving 3 more issues and using 4.4% fewer output tokens per solved task.** Native Qwen4 solved the most issues. Swift used the fewest tokens in total.
+**LPTune outperformed Swift on this run, solving 3 more issues and using 4.4% fewer output tokens per solved task.** Swift used the fewest tokens in total.
+
+Compared with Native Qwen4, LPTune used **20.4% fewer output tokens overall** and **9.3% fewer per solved task**. LPTune solved 36 issues and Native solved 41.
 
 | Model | Passed | Pass rate | Total output tokens | Output tokens per solved task |
 |---|---:|---:|---:|---:|

@@ -15,7 +15,9 @@ LPTune works with llama.cpp, vLLM and Basalt.
 
 ## SWE-bench Pro V2 HARD-51 · Qwen4-35B-A3B
 
-**LPTune outperformed Swift on this run, solving 3 more issues and using 4.4% fewer output tokens per solved task.** Native Qwen4 solved the most issues. Swift used the fewest tokens in total.
+**LPTune outperformed Swift on this run, solving 3 more issues and using 4.4% fewer output tokens per solved task.** Swift used the fewest tokens in total.
+
+Compared with Native Qwen4, LPTune used **20.4% fewer output tokens overall** and **9.3% fewer per solved task**. LPTune solved 36 issues and Native solved 41.
 
 | Model | Passed | Pass rate | Total output tokens | Output tokens per solved task |
 |---|---:|---:|---:|---:|
