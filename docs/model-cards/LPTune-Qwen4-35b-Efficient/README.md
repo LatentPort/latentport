@@ -1,6 +1,7 @@
 ---
 license: apache-2.0
 base_model: Qwen/Qwen4-35B-A3B
+base_model_relation: adapter
 library_name: latentport
 tags:
 - qwen4
@@ -32,17 +33,36 @@ tags:
 
 **LPTune is a free, open-source method that helps coding agents solve tasks with fewer output tokens.** That can mean less time waiting for a fix and lower costs when you pay per token. After the model chooses its first token, LPTune makes one learned adjustment to its live recurrent memory before generation continues. Your prompt and the model’s weights stay unchanged.
 
-**Native performance. LPTune used 37.0% fewer output tokens and 42.1% less time across 100 matched coding evaluations, with zero modifications to the underlying model weights. At Low reasoning effort, output tokens fell by 63.8%.**
+The same [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) adapter works with Off, Low, High and XHigh. It supports llama.cpp, vLLM and Basalt.
 
-[Get the runtime](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.3.0) · [Installation guide](https://github.com/LatentPort/latentport/blob/lptune-v1.3.0/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
+[Install from PyPI](https://pypi.org/project/lptune/) · [Installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) · [Evaluation data](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/evaluation.csv)
 
-The same [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) adapter works with Off, Low, High and XHigh.
+## SWE-bench Pro V2 HARD-51 · Qwen4-35B-A3B
 
-## How the model weights stay unchanged
+**LPTune outperformed Swift on this run, solving 3 more issues and using 4.4% fewer output tokens per solved task.** Native Qwen4 solved the most issues. Swift used the fewest tokens in total.
 
-Qwen4 reads the prompt and samples the first output token normally. Just before Qwen4 processes that token, LPTune updates the recurrent memory in 30 Gated DeltaNet layers. Qwen4 generates the rest of the response with its original weights and no further adapter calls.
+| Model | Passed | Pass rate | Total output tokens | Output tokens per solved task |
+|---|---:|---:|---:|---:|
+| Native Qwen4 | 41/51 | 80.4% | 1,663,827 | 40,581 |
+| **Qwen4 + LPTune** | **36/51** | **70.6%** | **1,324,615** | **36,795** |
+| [Swift](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B) | 33/51 | 64.7% | 1,270,308 | 38,494 |
 
-The edit leaves the attention KV cache and convolution history untouched. On an NVIDIA L40S, the edit function took a median **0.255 ms** across 423 recorded calls in the two larger coding panels. This measures the edit alone, excluding prompt processing and generation.
+We ran all 51 issues in [SWE-bench Pro V2 HARD-51](https://github.com/scaleapi/SWE-bench_Pro-os/tree/66f92766bba642462d4bbe5479e83f91f9211862/v2) once per model at **High** reasoning effort. Each run used llama.cpp, Q4_K_M, one NVIDIA L40S, the same coding agent and the same issue tests. LPTune strength was 1.0.
+
+Output tokens include reasoning, tool calls and final responses across **all attempts**, including failures. We divide that total by the number of passes to get tokens per solved task.
+
+[Download the 51 per-issue results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/swe-bench-pro-v2-hard-51.csv) · [Swift Q4_K_M](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GGUF)
+
+## Head-to-head demo · Open Library search
+
+<video controls autoplay muted loop playsinline preload="metadata" width="100%" style="max-width:960px;border-radius:12px;">
+  <source src="https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/coding-demo.mp4" type="video/mp4">
+  [Watch the replay](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/coding-demo.mp4)
+</video>
+
+Both agents passed the same tests after updating the search parser. LPTune used **14,197 output tokens** and Native used **23,608** on this issue.
+
+[Watch the replay](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/coding-demo.mp4) · Recorded runs at 15× speed. The counters interpolate between measured turns.
 
 ## Quick start
 
@@ -65,15 +85,15 @@ The default strength is `1.0`. Use `0` to leave the state unchanged. Reasoning e
 
 Use Python 3.11+ and one NVIDIA GPU with room for the model, context and workspace. See the [installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) for hardware requirements and the `--lptune` flag in existing llama.cpp and vLLM setups.
 
-## Prompt caching
+## How the model weights stay unchanged
 
-**Prompt caching is on by default** in llama.cpp, vLLM and Basalt with LPTune 1.3.0. It works across compatible Qwen4-35B weight formats and quantizations. Keep the server running and send the full conversation on each turn. The server can reuse an exact token prefix from a saved prompt checkpoint. It processes the remaining history, including any previous reply beyond that checkpoint, before applying a fresh edit. A changed prefix, a short prompt or an evicted checkpoint can require a full prefill.
+Qwen4 reads the prompt and samples the first output token normally. Just before Qwen4 processes that token, LPTune updates the recurrent memory in 30 Gated DeltaNet layers. Qwen4 generates the rest of the response with its original weights and no further adapter calls.
 
-Upgrade with `pip install -U lptune` and restart your server. Rebuild manually installed engines with the current integration. The adapter weights are unchanged.
+The edit leaves the attention keys, values and convolution history untouched. On an NVIDIA L40S, the edit function took a median **0.255 ms** across 423 recorded calls in the two larger coding panels. This measures the edit alone, excluding prompt processing and generation.
 
-## LPTune vs Native — All evaluations combined
+## GitHub coding tasks · 100 matched evaluations
 
-**100 matched evaluations across 28 distinct GitHub issues.** LPTune passed 64 cases to Native’s 63 while using **37.0% fewer output tokens and 42.1% less time.**
+**Native performance on a separate set of 28 GitHub issues.** LPTune passed 64 cases to Native’s 63 while using **37.0% fewer output tokens and 42.1% less time.**
 
 | Thinking | Model | Passed | Success | Total tokens | Tokens/success | Tool calls | Total time | Token savings |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -96,11 +116,12 @@ These results describe this coding panel. Performance can vary by task, hardware
 
 ## Files
 
+- [swe-bench-pro-v2-hard-51.csv](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/swe-bench-pro-v2-hard-51.csv) lists passes and output tokens for each Qwen4 configuration.
 - `lptune.safetensors` contains the FP32 state adapter (63,406,368 bytes).
-- [`config.json`](./config.json) records the reference model revision, tensor layout, scaling and default strength. `lptune.json` is an identical copy for older runtimes.
+- [`config.json`](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/blob/main/config.json) records the reference model revision, tensor layout, scaling and default strength. `lptune.json` is an identical copy for older runtimes.
 - `evaluation.csv` contains the paired scores, output counts, tool calls and task times, grouped by anonymous issue ID and effort.
 
-LPTune 1.2.1 and later fetch `config.json` and `lptune.safetensors` directly from this repository on first use. Both files are verified and cached for subsequent launches. For a manual download, run `hf download latentport/LPTune-Qwen4-35b-Efficient config.json lptune.safetensors`.
+LPTune 1.2.1 and later fetch `config.json` and `lptune.safetensors` directly from this repository on first use. The runtime verifies both files. For a manual download, run `hf download latentport/LPTune-Qwen4-35b-Efficient config.json lptune.safetensors`.
 
 Use the adapter through the LPTune integration. Keep the base weights separate. The adapter is licensed under Apache-2.0. The base model and inference runtimes retain their own terms.
 

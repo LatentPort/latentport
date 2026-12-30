@@ -13,6 +13,24 @@ LPTune works with llama.cpp, vLLM and Basalt.
 | [Qwen4-35B-A3B](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient) | `qwen4` | **37.0%** | Total across 100 matched evaluations, including failures. LPTune passed 64 and Native passed 63. |
 | [Qwen3.8-27B](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient) | `qwen38` | **42.1%** | Average per task across 47 selected pairs where both passed. Output fell from 8,774 to 5,084 tokens. |
 
+## SWE-bench Pro V2 HARD-51 · Qwen4-35B-A3B
+
+**LPTune outperformed Swift on this run, solving 3 more issues and using 4.4% fewer output tokens per solved task.** Native Qwen4 solved the most issues. Swift used the fewest tokens in total.
+
+| Model | Passed | Pass rate | Total output tokens | Output tokens per solved task |
+|---|---:|---:|---:|---:|
+| Native Qwen4 | 41/51 | 80.4% | 1,663,827 | 40,581 |
+| **Qwen4 + LPTune** | **36/51** | **70.6%** | **1,324,615** | **36,795** |
+| [Swift](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B) | 33/51 | 64.7% | 1,270,308 | 38,494 |
+
+We ran all 51 issues in [SWE-bench Pro V2 HARD-51](https://github.com/scaleapi/SWE-bench_Pro-os/tree/66f92766bba642462d4bbe5479e83f91f9211862/v2) once per model at **High** reasoning effort. Each run used llama.cpp, Q4_K_M, one NVIDIA L40S, the same coding agent and the same issue tests. LPTune strength was 1.0.
+
+Output tokens include reasoning, tool calls and final responses across **all attempts**, including failures. We divide that total by the number of passes to get tokens per solved task.
+
+[Download the 51 per-issue results](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/swe-bench-pro-v2-hard-51.csv) · [Swift Q4_K_M](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GGUF)
+
+[Watch Qwen4 on Open Library](https://huggingface.co/latentport/LPTune-Qwen4-35b-Efficient/resolve/main/coding-demo.mp4) · [Watch Qwen3.8 on Dask](https://huggingface.co/latentport/LPTune-Qwen3.8-27b-Efficient/resolve/main/coding-demo.mp4)
+
 ## Quick start
 
 Use Python 3.11 or later and one supported NVIDIA GPU with room for the model and its context.
@@ -31,13 +49,11 @@ Replace `qwen4` with `qwen38` to switch models. LPTune detects your GPU, looks f
 | Edit strength | `--strength 0.5` for half strength. The default is `1.0` and `0` bypasses the edit. |
 | OpenCode | `--opencode` to add a local provider without changing your default |
 
-**Prompt caching is on by default** in all three backends across compatible model variants and quantizations. Keep the server running and send the full conversation on each turn. The server reuses a matching prompt checkpoint when available and processes the rest of the history before the next edit.
-
 [Installation guide](https://github.com/LatentPort/latentport/blob/main/docs/lptune/README.md) · [Runtime downloads](https://github.com/LatentPort/latentport/releases/tag/lptune-v1.4.0)
 
-## Coding results
+## GitHub coding results
 
-Both evaluations used llama.cpp with Q4_K_M on one NVIDIA L40S. **Native** means the same model with LPTune disabled. The two tables measure different outcomes.
+Both GitHub evaluations used llama.cpp with Q4_K_M on one NVIDIA L40S. **Native** means the same model with LPTune disabled. The two tables measure different outcomes.
 
 ### Total output and task completion
 
@@ -72,12 +88,12 @@ The [47 selected Qwen3.8-27B pairs](https://huggingface.co/latentport/LPTune-Qwe
 | XHigh | 15 | 22,554 | 12,627 | 44.0% |
 | **Overall** | **47** | **8,774** | **5,084** | **42.1%** |
 
-Each pair has equal weight. Savings use unrounded counts from every assistant turn, including tool calls. Because both runs passed in every selected pair, these figures measure output length only. Overall pass rates and caching speedups cannot be inferred from this subset.
+Each pair has equal weight. Savings use unrounded counts from every assistant turn, including tool calls. Because both runs passed in every selected pair, these figures measure output length only. This subset does not establish overall pass rates.
 
 ## Runtime requirements
 
 Use any model variant or quantization your backend can load with the matching recurrent architecture. The adapter edits live memory independently of the weight format. Reasoning effort and edit strength are separate controls.
 
-The first launch fetches the selected adapter from Hugging Face when needed. All three backends share a verified adapter cache. Existing self-contained installations keep working offline. The server listens on localhost. The base models and runtimes download separately and retain their own licenses.
+The first launch fetches the selected adapter from Hugging Face when needed. All three backends use the same verified adapter files. Existing self-contained installations keep working offline. The server listens on localhost. The base models and runtimes download separately and retain their own licenses.
 
 vLLM uses Linux with a compatible installation or a pinned Docker environment with NVIDIA GPU support. [Basalt](https://github.com/LatentPort/latentport/tree/main/integrations/basalt) requires a single NVIDIA SM120 GPU and a CUDA 13 build environment.
